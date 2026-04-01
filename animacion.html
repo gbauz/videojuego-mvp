@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Acto I — Cueva de los Tayos (Intro)</title>
+
+<style>
+html,body{
+  margin:0;
+  width:100%;
+  height:100%;
+  overflow:hidden;
+  background:#05060a;
+  font-family: system-ui, Arial, sans-serif;
+  color:#eef3ff;
+}
+canvas{
+  position:fixed;
+  inset:0;
+  width:100vw;
+  height:100vh;
+}
+.subtitle{
+  position:fixed;
+  left:14px; right:14px; bottom:14px;
+  padding:12px;
+  border-radius:12px;
+  background:rgba(10,12,16,.55);
+  border:1px solid rgba(255,255,255,.1);
+  font-size:15px;
+  line-height:1.35;
+}
+.hud{
+  position:fixed;
+  top:10px; left:14px; right:14px;
+  display:flex;
+  justify-content:space-between;
+  pointer-events:none;
+  font-weight:800;
+}
+.hint{
+  font-size:12px;
+  opacity:.75;
+}
+</style>
+</head>
+
+<body>
+
+<div class="hud">
+  <div>ACTO I — Cueva de los Tayos</div>
+  <div class="hint">Enter / Click continuar · Esc saltar</div>
+</div>
+
+<canvas id="game"></canvas>
+<div id="subtitle" class="subtitle"></div>
+
+<script>
+(() => {
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const subtitle = document.getElementById("subtitle");
+
+  /* ===== AUDIO ===== */
+  const bgMusic = new Audio("./music/the-crystal-cave-198981.mp3");
+  bgMusic.loop = true;
+  bgMusic.volume = 0.4;
+  let musicStarted = false;
+
+  function startMusic(){
+    if(musicStarted) return;
+    musicStarted = true;
+    bgMusic.play().catch(()=>{});
+  }
+
+  function stopMusic(){
+    bgMusic.pause();
+    bgMusic.currentTime = 0;
+  }
+
+  const BASE_W = 1280;
+  const BASE_H = 720;
+
+  function resize(){
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = innerWidth * dpr;
+    canvas.height = innerHeight * dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  addEventListener("resize", resize);
+  resize();
+
+  function view(){
+    const scale = Math.max(innerWidth/BASE_W, innerHeight/BASE_H);
+    return {
+      scale,
+      offX:(innerWidth-BASE_W*scale)/2,
+      offY:(innerHeight-BASE_H*scale)/2
+    };
+  }
+
+  /* ===== ASSETS ===== */
+  const bgImg = new Image(); bgImg.src="./assets/entradacueva.png";
+  const tunnelImg = new Image(); tunnelImg.src="./assets/entradatunel.png";
+  const spriteImg = new Image(); spriteImg.src="./assets/joseph.png";
+
+  const FRAME_W=32, FRAME_H=32;
+  const SPRITE_DW=96, SPRITE_DH=96;
+
+  /* ===== PIXEL DEVICE CACHE (sin sprites externos) ===== */
+  const deviceCache = document.createElement("canvas");
+  deviceCache.width = 26;   // más bajo = más pixelado
+  deviceCache.height = 38;
+  const dctx = deviceCache.getContext("2d");
+
+  function drawPixelDeviceToCache(){
+    dctx.clearRect(0,0,deviceCache.width,deviceCache.height);
+
+    const W = deviceCache.width, H = deviceCache.height;
+
+    // Cuerpo
+    dctx.fillStyle = "#0c0e12";
+    dctx.fillRect(2, 2, W-4, H-4);
+
+    // Outline (1px)
+    dctx.fillStyle = "rgba(0,0,0,.8)";
+    dctx.fillRect(2,2,W-4,1);
+    dctx.fillRect(2,H-3,W-4,1);
+    dctx.fillRect(2,2,1,H-4);
+    dctx.fillRect(W-3,2,1,H-4);
+
+    // Highlight arriba (pixel)
+    dctx.fillStyle = "rgba(255,255,255,.12)";
+    dctx.fillRect(3,3,W-6,1);
+
+    // Pantalla
+    dctx.fillStyle = "rgba(25,35,55,.88)";
+    dctx.fillRect(5, 7, W-10, H-16);
+
+    // Texto "OK" pixelado
+    dctx.fillStyle = "rgba(235,243,255,.92)";
+    // O
+    dctx.fillRect(7, 9, 4, 1);
+    dctx.fillRect(7, 9, 1, 4);
+    dctx.fillRect(10, 9, 1, 4);
+    dctx.fillRect(7, 12, 4, 1);
+    // K
+    dctx.fillRect(13, 9, 1, 4);
+    dctx.fillRect(14, 10, 1, 1);
+    dctx.fillRect(15, 11, 1, 1);
+    dctx.fillRect(14, 12, 1, 1);
+    dctx.fillRect(15, 13, 1, 1);
+
+    // Barras tipo datos
+    dctx.fillStyle = "rgba(235,243,255,.25)";
+    for(let i=0;i<5;i++){
+      const y = 15 + i*4;
+      dctx.fillRect(7, y, W-14, 1);
+    }
+
+    // LED
+    dctx.fillStyle = "rgba(120,210,255,.95)";
+    dctx.fillRect(W-8, 4, 2, 2);
+  }
+  drawPixelDeviceToCache();
+
+  /* ===== STATE ===== */
+  const intro = {
+    fade: 1,
+    fadeTarget: 0,
+    waiting:false,
+    resolver:null,
+    skip:false,
+    showTunnel:false,
+    tunnelAlpha:0,
+
+    showDevice:false, // ✅ se activa cuando empieza el diálogo
+
+    // Personaje
+    char:{ x:420, y:520, bob:0 },
+    walk:{ active:true, targetX:640, speed:140 },
+
+    // Ajustes finos del dispositivo en la mano
+    deviceHand:{
+      offX: 18,
+      offY: -46,
+      rotDeg: -12
+    }
+  };
+
+  /* ===== REDIRECCIÓN ===== */
+  function goToGame(){
+    if(goToGame.done) return;
+    goToGame.done = true;
+
+    stopMusic();
+
+    setTimeout(()=>{
+      window.location.href = "demo.html";
+    }, 900);
+  }
+
+  /* ===== INPUT ===== */
+  function next(){
+    startMusic();
+    if(intro.waiting && intro.resolver){
+      intro.resolver();
+      intro.resolver=null;
+      intro.waiting=false;
+    }
+  }
+
+  addEventListener("keydown",e=>{
+    startMusic();
+    if(e.key==="Escape"){
+      intro.skip=true;
+      intro.fadeTarget=1;
+      goToGame();
+    }
+    if(e.key==="Enter"||e.key===" "){
+      next();
+    }
+  });
+
+  addEventListener("pointerdown",()=>next(),{passive:true});
+
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  function waitNext(){
+    intro.waiting=true;
+    return new Promise(r=>intro.resolver=r);
+  }
+
+  async function type(text, opts={}){
+    subtitle.textContent="";
+    if(opts.tunnel) intro.showTunnel=true;
+
+    for(let i=0;i<text.length;i++){
+      if(intro.skip) break;
+      subtitle.textContent=text.slice(0,i+1);
+      await wait(13);
+    }
+    if(intro.skip) return;
+
+    subtitle.textContent=text+"  (Enter / Click)";
+    await waitNext();
+  }
+
+  /* ===== DRAW ===== */
+  function drawContain(img){
+    if(!(img.complete && img.naturalWidth)) return;
+    const sc = Math.min(BASE_W/img.naturalWidth, BASE_H/img.naturalHeight);
+    const dW = img.naturalWidth*sc;
+    const dH = img.naturalHeight*sc;
+    const x0 = (BASE_W-dW)*0.5;
+    const y0 = (BASE_H-dH)*0.5;
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(img,x0,y0,dW,dH);
+  }
+
+  function drawBackground(){
+    ctx.fillStyle="#05060a";
+    ctx.fillRect(0,0,BASE_W,BASE_H);
+    drawContain(bgImg);
+  }
+
+  function drawTunnelOverlay(){
+    if(!intro.showTunnel) return;
+    intro.tunnelAlpha += (1-intro.tunnelAlpha)*0.03;
+    ctx.save();
+    ctx.globalAlpha=intro.tunnelAlpha;
+    drawContain(tunnelImg);
+    ctx.restore();
+  }
+
+  function updateCharacter(){
+    if(intro.walk.active){
+      intro.char.x += intro.walk.speed*0.016;
+      if(intro.char.x>=intro.walk.targetX){
+        intro.char.x=intro.walk.targetX;
+        intro.walk.active=false;
+      }
+    }else{
+      intro.char.bob+=0.035;
+    }
+  }
+
+  function drawCharacterSprite(){
+    const idleY = intro.walk.active ? 0 : Math.sin(intro.char.bob)*2;
+
+    if(spriteImg.complete){
+      ctx.imageSmoothingEnabled=false;
+      ctx.drawImage(
+        spriteImg,0,0,FRAME_W,FRAME_H,
+        intro.char.x-SPRITE_DW/2,
+        intro.char.y-SPRITE_DH+idleY,
+        SPRITE_DW,SPRITE_DH
+      );
+    }
+    return idleY;
+  }
+
+  // ✅ Dispositivo pixelado, pegado a la mano (sin sprite externo)
+  function drawDeviceInHand(idleY){
+    if(!intro.showDevice) return;
+
+    const handBaseX = intro.char.x + intro.deviceHand.offX;
+    const handBaseY = (intro.char.y - SPRITE_DH*0.62) + intro.deviceHand.offY + idleY;
+
+    const sway = intro.walk.active ? 0 : Math.sin(intro.char.bob*1.2)*0.06;
+    const rot = (intro.deviceHand.rotDeg * Math.PI/180) + sway;
+
+    // Tamaño final en escena (ajusta si lo quieres más grande/pequeño)
+    const W = 28;
+    const H = 40;
+
+    ctx.save();
+    ctx.translate(handBaseX, handBaseY);
+    ctx.rotate(rot);
+
+    // Pixel-perfect al escalar
+    ctx.imageSmoothingEnabled = false;
+
+    // Sombra pixelada (misma textura del cache, con alpha)
+    ctx.globalAlpha = 0.35;
+    ctx.drawImage(deviceCache, -W/2+2, -H/2+3, W, H);
+
+    // Dispositivo
+    ctx.globalAlpha = 1;
+    ctx.drawImage(deviceCache, -W/2, -H/2, W, H);
+
+    ctx.restore();
+  }
+
+  function draw(){
+    const {scale,offX,offY}=view();
+    ctx.clearRect(0,0,innerWidth,innerHeight);
+
+    ctx.save();
+    ctx.translate(offX,offY);
+    ctx.scale(scale,scale);
+
+    drawBackground();
+    drawTunnelOverlay();
+
+    updateCharacter();
+
+    const idleY = intro.walk.active ? 0 : Math.sin(intro.char.bob)*2;
+
+    // Dibuja personaje y dispositivo encima (en la mano)
+    drawCharacterSprite();
+    drawDeviceInHand(idleY);
+
+    intro.fade += (intro.fadeTarget-intro.fade)*0.04;
+    if(intro.fade>0.01){
+      ctx.globalAlpha=intro.fade;
+      ctx.fillStyle="#000";
+      ctx.fillRect(0,0,BASE_W,BASE_H);
+      ctx.globalAlpha=1;
+    }
+
+    ctx.restore();
+  }
+
+  /* ===== STORY ===== */
+  async function run(){
+    subtitle.textContent="Click o presiona una tecla para comenzar…";
+    await wait(650);
+    intro.fadeTarget=0;
+
+    while(intro.walk.active && !intro.skip){
+      await wait(16);
+    }
+
+    // ✅ aparece aquí y se queda toda la animación
+    intro.showDevice = true;
+
+    await type("Charles Fox se detuvo al notar que su dispositivo seguía encendido.");
+    await type("La pantalla mostraba datos estables. Ninguna interferencia. Ningún fallo.");
+    await type("Durante casi un siglo, la Cueva de los Tayos inutilizaba cualquier tecnología.");
+    await type("—Joseph… esto debería estar muerto.");
+    await type("—¿Estás seguro de que no es una falla del equipo?");
+    await type("—No lo es. El magnetismo… ya no está.");
+    await type("El túnel se abrió frente a ellos, con una precisión imposible.",{tunnel:true});
+    await type("Charles sintió un escalofrío.");
+    await type("…pero ya no había marcha atrás.");
+
+    intro.fadeTarget=1;
+    goToGame();
+  }
+
+  function loop(){
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  spriteImg.onload=()=>{
+    run();
+    requestAnimationFrame(loop);
+  };
+})();
+</script>
+
+</body>
+</html>

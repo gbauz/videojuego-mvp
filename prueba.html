@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Acto I — Cueva de los Tayos (Pixel Perfect)</title>
+
+<style>
+html,body{
+  margin:0;
+  width:100%;
+  height:100%;
+  overflow:hidden;
+  background:#05060a;
+  font-family: system-ui, Arial, sans-serif;
+  color:#eef3ff;
+}
+canvas{
+  position:fixed;
+  inset:0;
+  width:100vw;
+  height:100vh;
+}
+</style>
+</head>
+
+<body>
+<canvas id="game"></canvas>
+
+<script>
+(() => {
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+
+  /* ==============================
+     CONFIGURACIÓN BASE
+  ============================== */
+  const BASE_W = 1280;
+  const BASE_H = 720;
+  const TILE = 48;
+
+  /* ==============================
+     CARGA DE IMÁGENES
+  ============================== */
+  const bgImg = new Image();
+  bgImg.src = "./assets/cuevafondo.png";
+
+  const tileImg = new Image();
+  tileImg.src = "./assets/mapcave.png";
+
+  const apkImg = new Image();
+  apkImg.src = "./assets/Apkallu.png";
+
+  /* ==============================
+     RESIZE PIXEL SAFE
+  ============================== */
+  function resize(){
+    const dpr = Math.max(1, Math.floor(window.devicePixelRatio || 1));
+    canvas.width = Math.floor(innerWidth * dpr);
+    canvas.height = Math.floor(innerHeight * dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  addEventListener("resize", resize);
+  resize();
+
+  /* ==============================
+     MAPA ASCII (RESUMIDO)
+  ============================== */
+  const MAP_W = 120;
+  const MAP_H = 36;
+
+  const LEVEL = [
+"########################################################################################################################",
+"#.....................................................K...............................................................#",
+"#........................................................................................................................#",
+"#........................................................................................................................#",
+"#........................................................................................................................#",
+"########################################################################################################################",
+  ];
+
+  function extractDecors(level, ch){
+    const out=[];
+    for(let y=0;y<level.length;y++){
+      for(let x=0;x<level[y].length;x++){
+        if(level[y][x]===ch) out.push({tx:x,ty:y});
+      }
+    }
+    return out;
+  }
+
+  const apkTiles = extractDecors(LEVEL,"K");
+
+  /* ==============================
+     APKALLU DECOR (NATIVO)
+  ============================== */
+  let apkDecors=[];
+  apkImg.onload=()=>{
+    const w = apkImg.naturalWidth;
+    const h = apkImg.naturalHeight;
+
+    apkDecors = apkTiles.map(t=>({
+      x: t.tx*TILE,
+      y: t.ty*TILE - h + 12,
+      w, h,
+      alpha:0.25
+    }));
+  };
+
+  /* ==============================
+     CÁMARA
+  ============================== */
+  const world={
+    camX:0,
+    camY:0
+  };
+
+  /* ==============================
+     LOOP
+  ============================== */
+  function draw(){
+    const vw = innerWidth;
+    const vh = innerHeight;
+
+    const scale = Math.max(vw/BASE_W, vh/BASE_H);
+    const offX = Math.round((vw - BASE_W*scale)/2);
+    const offY = Math.round((vh - BASE_H*scale)/2);
+
+    ctx.clearRect(0,0,vw,vh);
+
+    ctx.save();
+    ctx.translate(offX, offY);
+
+    /* =========================
+       APKALLU — ANTES DE SCALE
+       (PIXEL PERFECT REAL)
+    ========================= */
+    if(apkImg.complete){
+      ctx.save();
+      ctx.imageSmoothingEnabled=false;
+
+      const camX = Math.round(world.camX);
+      const camY = Math.round(world.camY);
+
+      const parX = Math.round(camX*0.08);
+      const parY = Math.round(camY*0.06);
+
+      for(const d of apkDecors){
+        ctx.globalAlpha=d.alpha;
+        const dx=Math.round(d.x-camX-parX);
+        const dy=Math.round(d.y-camY-parY);
+        ctx.drawImage(apkImg,dx,dy,d.w,d.h);
+      }
+      ctx.restore();
+      ctx.globalAlpha=1;
+    }
+
+    /* =========================
+       SCALE GLOBAL
+    ========================= */
+    ctx.scale(scale,scale);
+
+    /* =========================
+       FONDO
+    ========================= */
+    if(bgImg.complete){
+      ctx.imageSmoothingEnabled=true;
+      ctx.drawImage(bgImg,0,0,BASE_W,BASE_H);
+    }else{
+      ctx.fillStyle="#05060a";
+      ctx.fillRect(0,0,BASE_W,BASE_H);
+    }
+
+    ctx.restore();
+    requestAnimationFrame(draw);
+  }
+
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

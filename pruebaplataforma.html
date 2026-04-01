@@ -1,0 +1,1717 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Acto I — Cueva de los Tayos (Pro + Dificultad 1&2) — Proyección de Igor Astanov</title>
+<style>
+  :root{
+    --text: rgba(235,242,255,.92);
+    --muted: rgba(235,242,255,.70);
+    --accent: rgba(140,190,255,.95);
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0;
+    overflow:hidden;
+    background:#070a0f;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    color: var(--text);
+  }
+  .hud{
+    position:fixed;
+    top:0; left:0; right:0;
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    padding: 10px 14px;
+    z-index: 5;
+    pointer-events:none;
+    text-shadow: 0 10px 30px rgba(0,0,0,.75);
+  }
+  .title{ font-weight:900; letter-spacing:.4px; }
+  .tips{
+    display:flex; flex-wrap:wrap; gap:10px;
+    font-size:12px; color: var(--muted);
+  }
+  .tips b{ color: var(--accent); font-weight:900; }
+
+  .stats{
+    position:fixed;
+    top:42px; left:14px;
+    display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+    z-index:6; pointer-events:none;
+    color: rgba(235,242,255,.9);
+    text-shadow: 0 10px 30px rgba(0,0,0,.75);
+    font-size:12px;
+  }
+  .pill{
+    padding:6px 10px;
+    border-radius:999px;
+    background: rgba(10,12,16,.40);
+    border: 1px solid rgba(255,255,255,.08);
+    backdrop-filter: blur(3px);
+  }
+
+  canvas{
+    position:fixed;
+    inset:0;
+    width:100vw;
+    height:100vh;
+    display:block;
+  }
+  .subtitle{
+    position:fixed;
+    left:14px; right:14px; bottom:14px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(10,12,16,.45);
+    border: 1px solid rgba(255,255,255,.08);
+    color: rgba(235,242,255,.92);
+    min-height: 42px;
+    line-height: 1.25rem;
+    backdrop-filter: blur(3px);
+    z-index: 6;
+    pointer-events:none;
+  }
+  .overlay{
+    position:fixed;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background: rgba(0,0,0,.65);
+    backdrop-filter: blur(3px);
+    z-index: 10;
+  }
+  .hidden{ display:none; }
+  .card{
+    width: min(620px, calc(100% - 24px));
+    background: rgba(10,12,16,.88);
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 16px;
+    padding: 18px 18px 14px;
+    box-shadow: 0 20px 70px rgba(0,0,0,.55);
+  }
+  .card h2{ margin:0 0 8px; font-size:20px; letter-spacing:.3px; }
+  .card p{ margin:0 0 14px; color: rgba(235,242,255,.82); }
+  .card button{
+    width:100%;
+    padding:10px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,.14);
+    background: rgba(140,190,255,.14);
+    color: rgba(235,242,255,.95);
+    font-weight: 900;
+    cursor:pointer;
+  }
+  .card button:hover{ background: rgba(140,190,255,.22); }
+</style>
+</head>
+<body>
+
+<div class="hud">
+  <div class="title">ACTO I — Cueva de los Tayos (Proyeccion de Igor Astanov)</div>
+  <div class="tips">
+    <span><b>A/D</b> mover</span>
+    <span><b>W</b> saltar</span>
+    <span><b>Shift</b> correr</span>
+    <span><b>E</b> recoger roca</span>
+    <span><b>F</b> lanzar (infinito)</span>
+    <span><b>R</b> reiniciar</span>
+    <span><b>M</b> mute</span>
+    <span><b>+</b>/<b>-</b> vol</span>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="pill" id="hpPill">❤❤❤</div>
+  <div class="pill" id="objPill">Objetivo: llegar al cofre</div>
+  <div class="pill" id="rockPill">Roca: OFF</div>
+</div>
+
+<canvas id="game"></canvas>
+<div id="subtitle" class="subtitle"></div>
+
+<div id="overlay" class="overlay hidden">
+  <div class="card">
+    <h2 id="ovTitle">SUEÑO PARALELO</h2>
+    <p id="ovText">El cofre se abrió. Algo en la cueva te observa.</p>
+    <button id="btnContinue">Reiniciar Acto I</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+
+  const subtitleEl = document.getElementById("subtitle");
+  const hpPill = document.getElementById("hpPill");
+  const objPill = document.getElementById("objPill");
+  const rockPill = document.getElementById("rockPill");
+
+  const overlay = document.getElementById("overlay");
+  const ovTitle = document.getElementById("ovTitle");
+  const ovText  = document.getElementById("ovText");
+  const btnContinue = document.getElementById("btnContinue");
+
+  // =========================================================
+  // AUDIO (IGUAL al original): Música MP3 + fallback ambiente
+  // =========================================================
+  let audioCtx = null;
+  let audioUnlocked = false;
+
+  let masterGain = null;
+  let musicGain = null;
+  let sfxGain = null;
+
+  let audioMuted = false;
+  let masterVolume = 0.60;
+
+  const MUSIC_URL = "./music/the-crystal-cave-198981.mp3";
+  let musicBuffer = null;
+  let musicLoaded = false;
+  let musicSource = null;
+
+  let caveSynth = { running:false, nodes: [] };
+
+  function ensureAudio(){
+    if (audioUnlocked) return true;
+    try{
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+
+      if (!masterGain){
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = audioMuted ? 0 : masterVolume;
+        masterGain.connect(audioCtx.destination);
+
+        musicGain = audioCtx.createGain();
+        musicGain.gain.value = 0.38;
+        musicGain.connect(masterGain);
+
+        sfxGain = audioCtx.createGain();
+        sfxGain.gain.value = 0.90;
+        sfxGain.connect(masterGain);
+      }
+
+      startBackgroundMusic();
+      audioUnlocked = true;
+      subtitleEl.textContent = subtitleEl.textContent || "Audio activado ✅ (M mute, +/- volumen).";
+      return true;
+    } catch(e){
+      console.warn("Audio no disponible:", e);
+      return false;
+    }
+  }
+
+  function setMasterVolume(v){
+    masterVolume = Math.max(0, Math.min(1, v));
+    if (masterGain) masterGain.gain.value = audioMuted ? 0 : masterVolume;
+    say(`Volumen: ${Math.round(masterVolume*100)}%`, 1.1);
+  }
+
+  function toggleMute(){
+    audioMuted = !audioMuted;
+    if (masterGain) masterGain.gain.value = audioMuted ? 0 : masterVolume;
+    say(audioMuted ? "Audio: MUTE" : "Audio: ON", 1.2);
+  }
+
+  async function loadMusicBuffer(){
+    if (!audioCtx || musicLoaded) return;
+    try{
+      const res = await fetch(MUSIC_URL);
+      const arr = await res.arrayBuffer();
+      musicBuffer = await audioCtx.decodeAudioData(arr);
+      musicLoaded = true;
+    } catch(e){
+      console.warn("No se pudo cargar MP3, usaré música sintética:", e);
+      musicLoaded = false;
+    }
+  }
+
+  function stopMp3(){
+    if (musicSource){
+      try{ musicSource.stop(); }catch(e){}
+      try{ musicSource.disconnect(); }catch(e){}
+      musicSource = null;
+    }
+  }
+
+  function startMp3(){
+    if (!audioCtx || !musicGain) return false;
+    if (!musicLoaded || !musicBuffer) return false;
+
+    stopMp3();
+    const src = audioCtx.createBufferSource();
+    src.buffer = musicBuffer;
+    src.loop = true;
+    src.connect(musicGain);
+    src.start();
+    musicSource = src;
+    return true;
+  }
+
+  function makeLoopNoise(){
+    const sr = audioCtx.sampleRate;
+    const len = Math.floor(sr * 2.0);
+    const buf = audioCtx.createBuffer(1, len, sr);
+    const data = buf.getChannelData(0);
+    for (let i=0;i<len;i++){
+      const n = (Math.random()*2 - 1);
+      data[i] = n * 0.35;
+    }
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.start();
+    return src;
+  }
+
+  function scheduleDrips(){
+    let alive = true;
+    const timer = { stop(){ alive=false; } };
+
+    const tick = () => {
+      if (!alive || !audioCtx) return;
+      const now = audioCtx.currentTime;
+
+      const osc = audioCtx.createOscillator();
+      osc.type = "sine";
+      const base = 650 + Math.random()*350;
+      osc.frequency.setValueAtTime(base, now);
+      osc.frequency.exponentialRampToValueAtTime(base*0.62, now + 0.08);
+
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.05, now + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+
+      const lp = audioCtx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 1200;
+
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(musicGain);
+
+      osc.start(now);
+      osc.stop(now + 0.14);
+
+      const next = 0.9 + Math.random()*2.0;
+      setTimeout(tick, next*1000);
+    };
+
+    setTimeout(tick, 900);
+    return timer;
+  }
+
+  function stopCaveMusic(){
+    if (!caveSynth.running) return;
+    caveSynth.running = false;
+
+    for (const n of caveSynth.nodes){
+      try{ n.drip?.stop?.(); }catch(e){}
+      try{ n.drone?.stop?.(); }catch(e){}
+      try{ n.air?.stop?.(); }catch(e){}
+      try{ n.delay?.disconnect?.(); }catch(e){}
+      try{ n.fb?.disconnect?.(); }catch(e){}
+      try{ n.droneGain?.disconnect?.(); }catch(e){}
+      try{ n.airGain?.disconnect?.(); }catch(e){}
+    }
+    caveSynth.nodes = [];
+  }
+
+  function startCaveMusic(){
+    if (!audioCtx || caveSynth.running) return;
+    caveSynth.running = true;
+
+    const t = audioCtx.currentTime;
+
+    const drone = audioCtx.createOscillator();
+    drone.type = "sine";
+    drone.frequency.setValueAtTime(55, t);
+
+    const droneGain = audioCtx.createGain();
+    droneGain.gain.setValueAtTime(0.0001, t);
+    droneGain.gain.exponentialRampToValueAtTime(0.10, t + 1.0);
+
+    const droneLP = audioCtx.createBiquadFilter();
+    droneLP.type = "lowpass";
+    droneLP.frequency.value = 160;
+
+    drone.connect(droneLP);
+    droneLP.connect(droneGain);
+    droneGain.connect(musicGain);
+
+    const air = makeLoopNoise();
+    const airBP = audioCtx.createBiquadFilter();
+    airBP.type = "bandpass";
+    airBP.frequency.value = 260;
+    airBP.Q.value = 0.7;
+
+    const airGain = audioCtx.createGain();
+    airGain.gain.value = 0.11;
+
+    air.connect(airBP);
+    airBP.connect(airGain);
+    airGain.connect(musicGain);
+
+    const drip = scheduleDrips();
+
+    const delay = audioCtx.createDelay(0.35);
+    delay.delayTime.value = 0.18;
+
+    const fb = audioCtx.createGain();
+    fb.gain.value = 0.18;
+
+    delay.connect(fb);
+    fb.connect(delay);
+
+    musicGain.connect(delay);
+    delay.connect(masterGain);
+
+    drone.start(t);
+    caveSynth.nodes.push({drone, droneGain, droneLP, air, airGain, airBP, delay, fb, drip});
+  }
+
+  async function startBackgroundMusic(){
+    await loadMusicBuffer();
+    stopCaveMusic();
+
+    if (startMp3()){
+      say("Música: MP3 cargado 🎵", 1.3);
+    } else {
+      startCaveMusic();
+      say("Música: ambiente (fallback) 🌫️", 1.3);
+    }
+  }
+
+  function stopAllMusic(){
+    stopMp3();
+    stopCaveMusic();
+  }
+
+  function makeNoiseNode(durationSec){
+    const sr = audioCtx.sampleRate;
+    const len = Math.max(1, Math.floor(sr * durationSec));
+    const buf = audioCtx.createBuffer(1, len, sr);
+    const data = buf.getChannelData(0);
+    for (let i=0;i<len;i++) data[i] = (Math.random()*2 - 1) * 0.9;
+
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    src.loop = false;
+    src.start();
+    return src;
+  }
+  function stopNoiseNode(src, when){ try{ src.stop(when); }catch(e){} }
+
+  function playJumpSfx(){
+    if (!ensureAudio()) return;
+    const t0 = audioCtx.currentTime;
+
+    const osc = audioCtx.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(520, t0);
+    osc.frequency.exponentialRampToValueAtTime(220, t0 + 0.10);
+
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.12, t0 + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
+
+    const noise = makeNoiseNode(0.10);
+    const nf = audioCtx.createBiquadFilter();
+    nf.type = "highpass";
+    nf.frequency.value = 900;
+
+    const ng = audioCtx.createGain();
+    ng.gain.setValueAtTime(0.0001, t0);
+    ng.gain.exponentialRampToValueAtTime(0.08, t0 + 0.01);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.10);
+
+    osc.connect(g);
+    g.connect(sfxGain);
+
+    noise.connect(nf);
+    nf.connect(ng);
+    ng.connect(sfxGain);
+
+    osc.start(t0);
+    osc.stop(t0 + 0.16);
+    stopNoiseNode(noise, t0 + 0.12);
+  }
+
+  // Desbloquear audio con interacción del usuario
+  addEventListener("pointerdown", () => ensureAudio(), { once:false, passive:true });
+  addEventListener("keydown", () => ensureAudio(), { once:false });
+
+  // =========================================================
+  // ASSETS
+  // =========================================================
+  const SPRITE_URL = "./assets/joseph.png";
+  const spriteImg = new Image(); spriteImg.src = SPRITE_URL;
+
+  const BG_URL = "./assets/cuevafondo.png";
+  const bgImg = new Image(); bgImg.src = BG_URL;
+
+  const TILESET_URL = "./assets/mapcave.png";
+  const tileImg = new Image(); tileImg.src = TILESET_URL;
+  const TILE_SRC = 32;
+  const PLATFORM_TILE = { sx: 32, sy: 256 };
+
+  const BAT_SPRITE_URL = "./assets/bat.png";
+  const batImg = new Image(); batImg.src = BAT_SPRITE_URL;
+  const BAT_FRAME_W = 32, BAT_FRAME_H = 32, BAT_FPS = 6;
+  let BAT_COLS = 1;
+  batImg.onload = () => { BAT_COLS = Math.max(1, Math.floor(batImg.naturalWidth / BAT_FRAME_W)); };
+  const BAT_DW = 96, BAT_DH = 96;
+
+  const APK_URL = "./assets/Apkallu.png";
+  const apkImg = new Image(); apkImg.src = APK_URL;
+
+  // ===== Mundo base
+  const BASE_W = 1280, BASE_H = 720;
+
+  // ===== Gameplay
+  const TILE = 48;
+  const GRAV = 2500;
+  const FRICTION = 0.86;
+  const MAX_VX = 560;
+  const JUMP_VY = 900;
+  const RUN_MULT = 1.40;
+
+  // ===== Resize
+  function resize(){
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    canvas.width = Math.floor(innerWidth * dpr);
+    canvas.height = Math.floor(innerHeight * dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  addEventListener("resize", resize);
+  resize();
+
+  // ===== Input
+  const keys = new Set();
+  addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    keys.add(k);
+
+    if (k === "m") toggleMute();
+    if (e.key === "+" || e.key === "=") setMasterVolume(masterVolume + 0.06);
+    if (e.key === "-" || e.key === "_") setMasterVolume(masterVolume - 0.06);
+
+    if (["arrowup","arrowdown","arrowleft","arrowright"," "].includes(e.key)) e.preventDefault();
+  });
+  addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+
+  // ===== Mensajes + Cámara
+  const world = {
+    camX: 0,
+    camY: 0,
+    shake: 0,
+    openedChest: false,
+    msgQ: [],
+    msgT: 0,
+    t: 0,
+    dangerPulse: 0,
+    lastCheckpoint: { x: 2*TILE + 12, y: 10*TILE - 90 }
+  };
+
+  function say(text, seconds=2.0){ world.msgQ.push({text, seconds}); }
+  function updateSubtitle(dt){
+    if (world.msgT <= 0 && world.msgQ.length){
+      const m = world.msgQ.shift();
+      subtitleEl.textContent = m.text;
+      world.msgT = m.seconds;
+    }
+    if (world.msgT > 0){
+      world.msgT -= dt;
+      if (world.msgT <= 0) subtitleEl.textContent = "";
+    }
+  }
+
+  // =========================================================
+  // MAPA
+  // =========================================================
+  const TILESET_ASCII = { ".":0, "#":1, "S":3, "C":4, "A":5 };
+  const MAP_W = 120, MAP_H = 36;
+
+  const LEVEL = [
+"########################################################################################################################",
+"#.....................................................................................................................#",
+"#...................................................................................................................#",
+"#........................................................................###########.........#.....................#",
+"#.....#................................................................#..................##.###....############.....#",
+"#.....#..............................L....M....R..........###########....................#..........#..........##.....#",
+"#.....#.......................................................................#...........#............................#",
+"#.....#....................##########................############.............###########..............................#",
+"#.....#...................#..#...#..##..............#......#........#............................###########..........#",
+"#.....#..................##..#...#..###............#...... #.......#...........................#...........#..........#",
+"#.......................#.#..#.K.#..####..........#........#.......#.....................................#..........#",
+"#......................#..###############......##......###########.................................................#",
+"#.............##############################.................................###########..............................#",
+"#######.........................................................................................................#",
+  // (NUEVO) marcadores L/M/R para plataforma mapeada visualmente en el engine
+"#.....#..........................................................###########..............#..........................#",
+"#.....#............#########################....................................................................#",
+"#.....#...........#...........#............##.....L....M....R..............####..........#.......#...##................#",
+"#.....#..........#............#...........................................#..........#.........#....................#",
+"#.....#...........#...........#.................................###############...........#######.....##################",
+"#.....##################......#.###############......###..................###########.......#......................#",
+"#.......................#.....................#.........###########...............#.............#......................#",
+"#.......................#.....................#........#..........#..............#.............#......................#",
+"#.......................#.....................#...............................#..............###########...........#",
+"#.......................###................................................#.............#...........#..........#",
+"#..............#####..................................###########...............#.............#..........#..........#",
+"#..............#...#..............................................................#.............#...........#..........#",
+"#.....###############################################################......................###########....###########..#",
+"#............................#.............................#..........................................................#",
+"#...........................#.............................#.........................................................#",
+"#............................#.............................#..........................................................#",
+"#..................###########..............................#..........................................................#",
+"#..........#####...............................................#...........................................##...###......#",
+"#........#####..##.........................................................................................#......##......#",
+"#......#####.....###.......................................................................................#...C..###...#",
+"########################################################################################################################",
+  ];
+
+  function buildMapFromASCII(level, W, H, tileset){
+    const map = Array.from({ length: H }, () => Array(W).fill(0));
+    for (let y = 0; y < H; y++){
+      const rowRaw = level[y] ?? "";
+      const row = (rowRaw + ".".repeat(W)).slice(0, W);
+      for (let x = 0; x < W; x++){
+        const ch = row[x];
+        map[y][x] = (ch in tileset) ? tileset[ch] : 0;
+      }
+    }
+    return map;
+  }
+
+  function extractDecorsFromASCII(level, W, H, ch){
+    const out = [];
+    for (let y = 0; y < H; y++){
+      const rowRaw = level[y] ?? "";
+      const row = (rowRaw + ".".repeat(W)).slice(0, W);
+      for (let x = 0; x < W; x++){
+        if (row[x] === ch) out.push({ tx:x, ty:y });
+      }
+    }
+    return out;
+  }
+
+  // =========================================================
+  // (NUEVO) PLATAFORMAS MÓVILES MAPEADAS EN ASCII: L / M / R
+  // L = límite izquierdo, M = posición inicial, R = límite derecho
+  // =========================================================
+  function buildMovingPlatformsFromASCII(level, W, H, tileSize){
+    const Ls = extractDecorsFromASCII(level, W, H, "L");
+    const Ms = extractDecorsFromASCII(level, W, H, "M");
+    const Rs = extractDecorsFromASCII(level, W, H, "R");
+
+    const key = (t) => t.ty * 10000 + t.tx;
+    Ls.sort((a,b)=>key(a)-key(b));
+    Ms.sort((a,b)=>key(a)-key(b));
+    Rs.sort((a,b)=>key(a)-key(b));
+
+    const out = [];
+    const n = Math.min(Ls.length, Ms.length, Rs.length);
+
+    for (let i=0; i<n; i++){
+      const L = Ls[i], M = Ms[i], R = Rs[i];
+      if (L.ty !== M.ty || M.ty !== R.ty) continue;
+
+      const minX = L.tx * tileSize;
+      const maxX = R.tx * tileSize;
+
+      out.push({
+        x: M.tx * tileSize,                 // inicia en M
+        y: M.ty * tileSize + tileSize*0.70, // altura
+        w: tileSize * 3.0,                  // ancho (3 tiles)
+        h: 18,
+        minX,
+        maxX,
+        vx: 95
+      });
+    }
+
+    return out;
+  }
+
+  const map = buildMapFromASCII(LEVEL, MAP_W, MAP_H, TILESET_ASCII);
+
+  function findFirstTile(value){
+    for (let y=0; y<MAP_H; y++){
+      for (let x=0; x<MAP_W; x++){
+        if (map[y][x] === value) return { tx:x, ty:y };
+      }
+    }
+    return null;
+  }
+
+  const spawnTile = findFirstTile(3) || { tx:2, ty:10 };
+
+  // APKALLU (K)
+  const apkTiles = extractDecorsFromASCII(LEVEL, MAP_W, MAP_H, "K");
+  const APK_W = 126, APK_H = 200;
+  const APK_OX = 0, APK_OY = -102;
+  const apkDecors = apkTiles.map(t => ({
+    tx: t.tx, ty: t.ty,
+    w: APK_W, h: APK_H,
+    ox: APK_OX, oy: APK_OY,
+    alpha: 0.95
+  }));
+
+  // ===== Helpers
+  const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+  function aabb(ax,ay,aw,ah,bx,by,bw,bh){
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+  }
+  function tileAt(tx,ty){
+    if(tx<0||ty<0||tx>=MAP_W||ty>=MAP_H) return 1;
+    return map[ty][tx];
+  }
+  const isSolid = (t)=>t===1;
+
+  // ===== Player + Joseph
+  world.lastCheckpoint = { x: spawnTile.tx*TILE + 12, y: spawnTile.ty*TILE - 90 };
+
+  const player = {
+    x: world.lastCheckpoint.x,
+    y: world.lastCheckpoint.y,
+    w: 38,
+    h: 74,
+    vx: 0,
+    vy: 0,
+    onGround: false,
+    facing: 1,
+    hp: 3,
+    invT: 0,
+    _animT: 0
+  };
+
+  const joseph = {
+    x: player.x - 140,
+    y: player.y,
+    w: 34,
+    h: 70,
+    vx: 0,
+    vy: 0,
+    onGround: false,
+    facing: 1,
+    step: 0
+  };
+
+  // =========================
+  // ROCA: habilidad INFINITA hasta recibir daño
+  // =========================
+  // (CAMBIO) Ya no flota: se coloca automáticamente a nivel del piso.
+  const rockItem = {
+    x: (spawnTile.tx + 1) * TILE + 8,
+    y: (spawnTile.ty) * TILE, // luego se ajusta al piso con placeRockOnGround()
+    w: 26,
+    h: 18,
+    available: true
+  };
+
+  function placeRockOnGround(){
+    const cx = rockItem.x + rockItem.w/2;
+    const tx = Math.floor(cx / TILE);
+    let ty = Math.max(0, Math.floor(rockItem.y / TILE));
+
+    for (let i = 0; i < MAP_H; i++){
+      const below = tileAt(tx, ty + 1);
+      if (isSolid(below)){
+        rockItem.y = (ty + 1) * TILE - rockItem.h - 2;
+        return;
+      }
+      ty++;
+      if (ty >= MAP_H - 2) break;
+    }
+    rockItem.y = (spawnTile.ty + 1) * TILE - rockItem.h - 2;
+  }
+
+  let rockPower = false;
+  const projectiles = [];
+  let fireCooldown = 0;
+  const FIRE_CD = 0.16;
+  const PROJ_GRAV = 1800;
+  const PROJ_SPEED = 980;
+  const PROJ_VY = -220;
+
+  // ===== Input edges (E y F)
+  let lastE = false;
+  function pressedE(){
+    const e = keys.has("e");
+    const p = e && !lastE;
+    lastE = e;
+    return p;
+  }
+  let lastF = false;
+  function pressedF(){
+    const f = keys.has("f");
+    const p = f && !lastF;
+    lastF = f;
+    return p;
+  }
+
+  function updateRockUI(){
+    rockPill.textContent = rockPower ? "Roca: ON (F infinito)" : "Roca: OFF";
+  }
+  function updateHPUI(){
+    hpPill.textContent = "❤".repeat(player.hp) + "♡".repeat(Math.max(0, 3-player.hp));
+  }
+
+  // ===== Cascada (se mantiene)
+  const WATERFALL = {
+    x: (spawnTile.tx +0) * TILE,
+    y: (spawnTile.ty - 8) * TILE,
+    w: Math.floor(TILE * 3.2),
+    h: Math.floor(TILE * 11.5),
+    poolH: Math.floor(TILE * 1.1),
+    mistH: Math.floor(TILE * 1.0)
+  };
+  const splash = Array.from({ length: 28 }, () => ({
+    x: WATERFALL.x + WATERFALL.w * (0.2 + Math.random() * 0.6),
+    y: WATERFALL.y + WATERFALL.h + Math.random() * 18,
+    vx: (Math.random() - 0.5) * 80,
+    vy: -(80 + Math.random() * 160),
+    life: Math.random() * 0.6
+  }));
+  function updateSplash(dt){
+    const baseY = WATERFALL.y + WATERFALL.h;
+    for (const p of splash){
+      p.life -= dt;
+      p.vy += 900 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.life <= 0 || p.y > baseY + 24){
+        p.life = 0.35 + Math.random() * 0.55;
+        p.x = WATERFALL.x + WATERFALL.w * (0.15 + Math.random() * 0.70);
+        p.y = baseY + Math.random() * 10;
+        p.vx = (Math.random() - 0.5) * 120;
+        p.vy = -(120 + Math.random() * 230);
+      }
+    }
+  }
+  function drawWaterfall(camX, camY, now){
+    const x = Math.round(WATERFALL.x - camX);
+    const y = Math.round(WATERFALL.y - camY);
+    const w = WATERFALL.w;
+    const h = WATERFALL.h;
+    if (x + w < -240 || x > BASE_W + 240 || y + h < -240 || y > BASE_H + 240) return;
+
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    const glow = ctx.createRadialGradient(x + w*0.55, y + h*0.35, 10, x + w*0.55, y + h*0.35, w*6.0);
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - w*4, y - w*3, w*9, h + w*6);
+
+    ctx.globalCompositeOperation = "lighter";
+    const body = ctx.createLinearGradient(0, y, 0, y + h);
+    body.addColorStop(0.00, "rgba(120,200,255,0.32)");
+    body.addColorStop(0.15, "rgba(140,215,255,0.70)");
+    body.addColorStop(0.55, "rgba(110,190,255,0.55)");
+    body.addColorStop(1.00, "rgba(90,170,255,0.38)");
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 16);
+    ctx.fill();
+
+    ctx.globalCompositeOperation = "lighter";
+    const t = now * 0.00145;
+    for (let i=0;i<22;i++){
+      const rx = x + 5 + i*(w/22);
+      const a = 0.12 + 0.12*Math.sin(t*7 + i*0.9);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.fillRect(rx, y + 4, 1.5, h - 8);
+    }
+
+    ctx.globalCompositeOperation = "lighter";
+    for (const p of splash){
+      const px = Math.round(p.x - camX);
+      const py = Math.round(p.y - camY);
+      const a = Math.max(0, Math.min(1, p.life));
+      ctx.globalAlpha = 0.35 + a * 0.65;
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.beginPath();
+      ctx.ellipse(px, py, 3.2, 5.2, 0, 0, Math.PI*2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+  }
+
+  // ===== Daño: perder habilidad roca al recibir golpe
+  function hitPlayer(){
+    if (player.invT > 0) return;
+
+    player.hp = Math.max(0, player.hp - 1);
+    player.invT = 1.0;
+    world.shake = 0.18;
+    updateHPUI();
+
+    if (rockPower){
+      rockPower = false;
+      projectiles.length = 0;
+      updateRockUI();
+      say("Perdiste la habilidad de la roca ⚠️", 1.6);
+    }
+
+    if (player.hp <= 0){
+      say("Charles: …No. No aquí.", 2.0);
+      setTimeout(() => {
+        player.hp = 3;
+        updateHPUI();
+        respawn(true);
+      }, 450);
+    } else {
+      respawn(false);
+    }
+  }
+
+  function respawn(fullReset){
+    player.x = world.lastCheckpoint.x;
+    player.y = world.lastCheckpoint.y;
+    player.vx = 0;
+    player.vy = 0;
+
+    joseph.x = player.x - 140;
+    joseph.y = player.y;
+    joseph.vx = 0;
+    joseph.vy = 0;
+
+    world.shake = Math.max(world.shake, fullReset ? 0.25 : 0.12);
+    if (!fullReset) say("Joseph: ¡Cuidado!", 1.2);
+  }
+
+  function moveAndCollide(actor, dt){
+    actor.x += actor.vx * dt;
+    let left = Math.floor(actor.x / TILE);
+    let right = Math.floor((actor.x + actor.w) / TILE);
+    let top = Math.floor(actor.y / TILE);
+    let bottom = Math.floor((actor.y + actor.h) / TILE);
+
+    for(let ty=top; ty<=bottom; ty++){
+      for(let tx=left; tx<=right; tx++){
+        const t = tileAt(tx,ty);
+        if(!isSolid(t)) continue;
+        const bx = tx*TILE, by=ty*TILE;
+        if(aabb(actor.x,actor.y,actor.w,actor.h,bx,by,TILE,TILE)){
+          if(actor.vx>0) actor.x = bx - actor.w - 0.01;
+          else if(actor.vx<0) actor.x = bx + TILE + 0.01;
+          actor.vx = 0;
+        }
+      }
+    }
+
+    actor.y += actor.vy * dt;
+    left = Math.floor(actor.x / TILE);
+    right = Math.floor((actor.x + actor.w) / TILE);
+    top = Math.floor(actor.y / TILE);
+    bottom = Math.floor((actor.y + actor.h) / TILE);
+
+    actor.onGround = false;
+    for(let ty=top; ty<=bottom; ty++){
+      for(let tx=left; tx<=right; tx++){
+        const t = tileAt(tx,ty);
+        if(!isSolid(t)) continue;
+        const bx = tx*TILE, by=ty*TILE;
+        if(aabb(actor.x,actor.y,actor.w,actor.h,bx,by,TILE,TILE)){
+          if(actor.vy>0){
+            actor.y = by - actor.h - 0.01;
+            actor.vy = 0;
+            actor.onGround = true;
+          } else if(actor.vy<0){
+            actor.y = by + TILE + 0.01;
+            actor.vy = 0;
+          }
+        }
+      }
+    }
+  }
+
+  // =========================================================
+  // (CAMBIO) Plataformas móviles ahora salen del ASCII (L/M/R)
+  // =========================================================
+  const movingPlatforms = buildMovingPlatformsFromASCII(LEVEL, MAP_W, MAP_H, TILE);
+
+  function updateMovingPlatforms(dt){
+    for (const plat of movingPlatforms){
+      plat.x += plat.vx * dt;
+      if (plat.x < plat.minX){ plat.x = plat.minX; plat.vx *= -1; }
+      if (plat.x + plat.w > plat.maxX){ plat.x = plat.maxX - plat.w; plat.vx *= -1; }
+    }
+  }
+  function collideMovingPlatforms(actor, dt){
+    for (const plat of movingPlatforms){
+      const prevY = actor.y - actor.vy * dt;
+      const wasAbove = (prevY + actor.h) <= plat.y + 6;
+
+      if (aabb(actor.x, actor.y, actor.w, actor.h, plat.x, plat.y, plat.w, plat.h)){
+        if (actor.vy > 0 && wasAbove){
+          actor.y = plat.y - actor.h - 0.01;
+          actor.vy = 0;
+          actor.onGround = true;
+          actor.x += plat.vx * dt;
+        } else {
+          if (actor.vx > 0) actor.x = plat.x - actor.w - 0.01;
+          else if (actor.vx < 0) actor.x = plat.x + plat.w + 0.01;
+          actor.vx = 0;
+        }
+      }
+    }
+  }
+
+  // ===== Enemigos
+  function makeBat(x,y,minX,maxX){
+    return {
+      x,y, r:14, alive:true,
+      vx: 120 + Math.random()*25,
+      minX,maxX,
+      phase: Math.random()*Math.PI*2,
+      baseY:y,
+      animTime: 0,
+      frame: 0
+    };
+  }
+  const bats = [
+    makeBat(30*TILE, 6.5*TILE, 24*TILE, 40*TILE),
+    makeBat(58*TILE, 10.0*TILE, 52*TILE, 68*TILE),
+    makeBat(84*TILE, 22.0*TILE, 78*TILE, 96*TILE),
+    makeBat(96*TILE, 30.0*TILE, 90*TILE, 108*TILE),
+  ];
+  function updateBatAnim(b, dt){
+    b.animTime += dt;
+    b.frame = Math.floor(b.animTime * BAT_FPS) % BAT_COLS;
+  }
+  function updateBats(dt){
+    for(const b of bats){
+      if (!b.alive) continue;
+      b.phase += dt*5.0;
+      b.x += b.vx*dt;
+
+      const floatY = Math.sin(b.phase) * 18;
+      b.y = b.baseY + floatY;
+
+      if(b.x < b.minX){ b.x=b.minX; b.vx*=-1; }
+      if(b.x > b.maxX){ b.x=b.maxX; b.vx*=-1; }
+
+      if(aabb(player.x,player.y,player.w,player.h, b.x-b.r,b.y-b.r,b.r*2,b.r*2)){
+        hitPlayer();
+        break;
+      }
+      updateBatAnim(b, dt);
+    }
+  }
+
+  function makeCrawler(xMin, xMax, y){
+    return { x:xMin, y, w:44, h:18, vx: 95, minX:xMin, maxX:xMax };
+  }
+  const crawlers = [
+    makeCrawler(18*TILE, 36*TILE, 18*TILE - 18),
+    makeCrawler(70*TILE, 92*TILE, 26*TILE - 18),
+  ];
+  function updateCrawlers(dt){
+    for (const c of crawlers){
+      c.x += c.vx*dt;
+      if (c.x < c.minX){ c.x = c.minX; c.vx *= -1; }
+      if (c.x + c.w > c.maxX){ c.x = c.maxX - c.w; c.vx *= -1; }
+
+      const belowTy = Math.floor((c.y + c.h + 2) / TILE);
+      const txMid = Math.floor((c.x + c.w/2)/TILE);
+      if (tileAt(txMid, belowTy) === 0){
+        c.vx *= -1;
+        c.x += c.vx * dt * 2;
+      }
+
+      if (aabb(player.x, player.y, player.w, player.h, c.x, c.y, c.w, c.h)){
+        hitPlayer();
+        break;
+      }
+    }
+  }
+
+  // ===== Cámara
+  function updateCamera(dt){
+    const targetX = clamp(player.x - BASE_W*0.42, 0, MAP_W*TILE - BASE_W);
+    const targetY = clamp(player.y - BASE_H*0.55, 0, MAP_H*TILE - BASE_H);
+
+    world.camX += (targetX - world.camX) * clamp(dt*6.0, 0, 1);
+    world.camY += (targetY - world.camY) * clamp(dt*6.0, 0, 1);
+
+    if(world.shake>0) world.shake = Math.max(0, world.shake - dt*1.6);
+  }
+
+  // ===== Interacciones tiles
+  function checkNear(){
+    const px = player.x + player.w/2;
+    const py = player.y + player.h/2;
+    const tx = Math.floor(px/TILE);
+    const ty = Math.floor(py/TILE);
+
+    for(let y=ty-1; y<=ty+1; y++){
+      for(let x=tx-1; x<=tx+1; x++){
+        const t = tileAt(x,y);
+
+        if(t===3){
+          const cx=x*TILE+TILE/2, cy=y*TILE+TILE/2;
+          if(Math.hypot(px-cx,py-cy) < 80){
+            world.lastCheckpoint.x = x*TILE + 12;
+            world.lastCheckpoint.y = y*TILE - 90;
+          }
+        }
+
+        if(t===4 && !world.openedChest){
+          const cx=x*TILE+TILE/2, cy=y*TILE+TILE/2;
+          if(Math.hypot(px-cx,py-cy) < 110){
+            if (pressedE()) openChest();
+          }
+        }
+
+        if(t===5){
+          const cx=x*TILE+TILE/2, cy=y*TILE+TILE/2;
+          const d = Math.hypot(px-cx, py-cy);
+          world.dangerPulse = clamp(1 - d/220, 0, 1);
+          if (d < 55){
+            say("Joseph: ¡Atrás!", 1.0);
+            hitPlayer();
+          }
+        }
+      }
+    }
+  }
+
+  function openChest(){
+    world.openedChest = true;
+    world.shake = 0.35;
+    objPill.textContent = "Objetivo: completado";
+    say("Charles: Lo abro… ahora.", 1.4);
+    setTimeout(() => {
+      overlay.classList.remove("hidden");
+      ovTitle.textContent = "SUEÑO PARALELO";
+      ovText.textContent = "La cueva deja de sentirse ‘natural’. La realidad se dobla hacia un sueño paralelo.";
+    }, 650);
+  }
+
+  // =========================================================
+  // NARRATIVA EN EXPLORACIÓN (beats resumidos por progreso)
+  // =========================================================
+  const chestTile = findFirstTile(4) || { tx: 0, ty: 0 };
+  const CHEST_X = chestTile.tx * TILE + TILE/2;
+  const CHEST_Y = chestTile.ty * TILE + TILE/2;
+
+  const story = {
+    fired: new Set(),
+    maxX: player.x,
+    minY: player.y
+  };
+
+  function fireOnce(id, fn){
+    if (story.fired.has(id)) return;
+    story.fired.add(id);
+    fn();
+  }
+
+  function updateStory(){
+    const px = player.x + player.w/2;
+    const py = player.y + player.h/2;
+
+    // progreso acumulado
+    story.maxX = Math.max(story.maxX, player.x);
+    story.minY = Math.min(story.minY, player.y);
+
+    const dChest = Math.hypot(px - CHEST_X, py - CHEST_Y);
+
+    // Beats por progreso en X (exploración horizontal)
+    if (story.maxX > (spawnTile.tx * TILE + 14*TILE)){
+      fireOnce("beat-room", () => {
+        say("La recámara surge de la oscuridad: amplia, estable… sorprendentemente seca.", 3.4);
+        say("La roca no muestra erosión natural, como si este espacio hubiera sido protegido por siglos.", 3.8);
+      });
+    }
+
+    if (story.maxX > (spawnTile.tx * TILE + 28*TILE)){
+      fireOnce("beat-object", () => {
+        say("En el centro descansa un objeto que rompe cualquier lógica histórica.", 3.0);
+        say("Un cofre.", 1.8);
+      });
+    }
+
+    // Beats por cercanía al cofre
+    if (dChest < 520){
+      fireOnce("beat-close", () => {
+        say("Charles se acerca lentamente. Su instinto insiste: no pertenece a la región… ni al continente.", 3.4);
+        say("Graham: “Esto es imposible.”", 2.2);
+      });
+    }
+
+    if (!world.openedChest && dChest < 240){
+      fireOnce("beat-inscription", () => {
+        say("Los grabados geométricos son demasiado precisos. No es imitación.", 2.8);
+        say("Charles: “Hay una inscripción… habla de una planta.”", 2.8);
+        say("Graham: “¿Una planta?”", 1.7);
+        say("Charles: “Y de un sueño.”", 1.8);
+        say("Charles (lee): “La que trae el sueño paralelo.”", 2.6);
+      });
+    }
+
+    if (world.openedChest){
+      fireOnce("beat-opened", () => {
+        say("El aire se vuelve más denso. Ninguno habla por varios segundos.", 3.1);
+        say("Charles toma el broche. Sabe que abrirlo es aceptar consecuencias desconocidas.", 3.6);
+        say("El broche cede con un sonido metálico seco.", 2.6);
+      });
+    }
+  }
+
+  btnContinue.addEventListener("click", () => {
+    overlay.classList.add("hidden");
+    resetGame();
+  });
+
+  // ===== Roca: recoger + disparar infinito
+  function isNearRock(){
+    if (!rockItem.available || rockPower) return false;
+    const px = player.x + player.w/2;
+    const py = player.y + player.h/2;
+    const rx = rockItem.x + rockItem.w/2;
+    const ry = rockItem.y + rockItem.h/2;
+    return Math.hypot(px - rx, py - ry) < 75;
+  }
+
+  function tryPickRock(){
+    if (!isNearRock()) return;
+    if (pressedE()){
+      rockPower = true;
+      rockItem.available = false;
+      updateRockUI();
+      say("Habilidad roca activada 🪨 (F: proyectiles infinitos)", 2.0);
+    }
+  }
+
+  function fireRock(){
+    if (!rockPower) return;
+    if (fireCooldown > 0) return;
+
+    const p = {
+      x: player.x + player.w/2 + player.facing * 26,
+      y: player.y + player.h * 0.45,
+      vx: player.facing * PROJ_SPEED,
+      vy: PROJ_VY,
+      r: 9,
+      life: 2.3
+    };
+    projectiles.push(p);
+    fireCooldown = FIRE_CD;
+    world.shake = Math.max(world.shake, 0.06);
+  }
+
+  function updateProjectiles(dt){
+    for (let i = projectiles.length - 1; i >= 0; i--){
+      const p = projectiles[i];
+      p.life -= dt;
+      p.vy += PROJ_GRAV * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      const tx = Math.floor(p.x / TILE);
+      const ty = Math.floor(p.y / TILE);
+      if (p.life <= 0 || p.y > MAP_H*TILE + 200 || isSolid(tileAt(tx, ty))){
+        projectiles.splice(i, 1);
+        continue;
+      }
+
+      let hit = false;
+      for (const b of bats){
+        if (!b.alive) continue;
+        if (Math.hypot(p.x - b.x, p.y - b.y) < (p.r + b.r + 10)){
+          b.alive = false;
+          hit = true;
+          break;
+        }
+      }
+      if (hit){
+        world.shake = Math.max(world.shake, 0.12);
+        projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  // ===== Joseph follow
+  function updateJoseph(dt){
+    const desired = player.x - 140;
+    const dx = desired - joseph.x;
+
+    const targetV = clamp(dx*2.2, -240, 240);
+    joseph.vx += (targetV - joseph.vx) * clamp(dt*4.0, 0, 1);
+    joseph.facing = (player.x >= joseph.x) ? 1 : -1;
+
+    joseph.vy += GRAV * dt;
+    joseph.vy = clamp(joseph.vy, -1800, 1800);
+
+    moveAndCollide(joseph, dt);
+    collideMovingPlatforms(joseph, dt);
+
+    if (joseph.y > MAP_H*TILE + 260){
+      joseph.x = player.x - 160;
+      joseph.y = player.y;
+      joseph.vx = 0;
+      joseph.vy = 0;
+    }
+  }
+
+  // ===== Render helpers
+  function drawPlatform(x, y, w, h) {
+    if (!tileImg.complete || !tileImg.naturalWidth) {
+      ctx.fillStyle = "#334";
+      ctx.fillRect(x, y, w, h);
+      return;
+    }
+    ctx.imageSmoothingEnabled = false;
+    const cols = Math.ceil(w / TILE);
+    const rows = Math.ceil(h / TILE);
+
+    for (let yy = 0; yy < rows; yy++) {
+      for (let xx = 0; xx < cols; xx++) {
+        ctx.drawImage(
+          tileImg,
+          PLATFORM_TILE.sx, PLATFORM_TILE.sy,
+          TILE_SRC, TILE_SRC,
+          x + xx * TILE,
+          y + yy * TILE,
+          TILE,
+          TILE
+        );
+      }
+    }
+  }
+
+  function drawCrawler(x,y,w,h,now){
+    ctx.fillStyle = "#040609";
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = "rgba(255,255,255,0.06)";
+    ctx.fillRect(x, y, w, 3);
+    const blink = 0.5 + 0.5*Math.sin(now*0.008 + x*0.01);
+    ctx.fillStyle = `rgba(140,190,255,${0.18 + 0.10*blink})`;
+    ctx.fillRect(x + 10, y + 6, 6, 3);
+    ctx.fillRect(x + w - 16, y + 6, 6, 3);
+  }
+
+  function drawJoseph(camX, camY, now){
+    const px = joseph.x - camX;
+    const py = joseph.y - camY;
+
+    ctx.fillStyle = "rgba(0,0,0,0.28)";
+    ctx.beginPath();
+    ctx.ellipse(px + joseph.w/2, py + joseph.h + 8, 22, 7, 0, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle = "#040609";
+    ctx.fillRect(px + 10, py + 22, 18, 30);
+    ctx.fillStyle = "rgba(200,220,255,0.22)";
+    ctx.fillRect(px + 12, py + 9, 14, 7);
+
+    ctx.strokeStyle = "rgba(255,255,255,0.07)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px + 10, py + 22, 18, 30);
+    ctx.lineWidth = 1;
+  }
+
+  function drawPlayer(camX, camY, now){
+    const px = player.x - camX;
+    const py = player.y - camY;
+
+    ctx.save();
+    ctx.globalAlpha = 0.12;
+    ctx.fillStyle = "#000";
+    ctx.beginPath();
+    ctx.ellipse(px + player.w/2, py + player.h + 18, 22, 9, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+
+    if (spriteImg.complete && spriteImg.naturalWidth){
+      const FRAME_W = 32, FRAME_H = 32;
+      const WALK_FRAMES = 4;
+      const FPS = 10;
+
+      const moving = Math.abs(player.vx) > 18;
+      player._animT += moving ? (1/60) : 0;
+      const frame = moving ? (Math.floor(player._animT*FPS) % WALK_FRAMES) : 0;
+
+      const sx = frame * FRAME_W;
+      const sy = 0;
+
+      const SPRITE_DW = 96, SPRITE_DH = 96;
+      const dx = px + player.w/2 - SPRITE_DW/2;
+      const dy = py + player.h - SPRITE_DH + 8;
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(dx + (player.facing === -1 ? SPRITE_DW : 0), dy);
+      ctx.scale(player.facing === -1 ? -1 : 1, 1);
+      ctx.drawImage(spriteImg, sx, sy, FRAME_W, FRAME_H, 0, 0, SPRITE_DW, SPRITE_DH);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = "#0a0e12";
+      ctx.fillRect(px, py, player.w, player.h);
+    }
+  }
+
+  function drawProjectiles(camX, camY){
+    for (const p of projectiles){
+      const x = p.x - camX;
+      const y = p.y - camY;
+      ctx.fillStyle = "#0a0e12";
+      ctx.beginPath();
+      ctx.arc(x, y, p.r, 0, Math.PI*2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.12)";
+      ctx.beginPath();
+      ctx.arc(x - 3, y - 3, 3, 0, Math.PI*2);
+      ctx.fill();
+    }
+  }
+
+  function drawRockItem(camX, camY){
+    if (!rockItem.available) return;
+    const x = rockItem.x - camX;
+    const y = rockItem.y - camY;
+
+    ctx.fillStyle = "#0a0e12";
+    ctx.beginPath();
+    ctx.ellipse(x + rockItem.w/2, y + rockItem.h/2, rockItem.w/2, rockItem.h/2, -0.2, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(255,255,255,0.10)";
+    ctx.beginPath();
+    ctx.ellipse(x + rockItem.w*0.35, y + rockItem.h*0.35, 6, 4, 0, 0, Math.PI*2);
+    ctx.fill();
+
+    if (isNearRock()){
+      ctx.fillStyle = "rgba(235,242,255,0.95)";
+      ctx.font = "bold 14px system-ui";
+      ctx.fillText("E: recoger roca", x - 22, y - 10);
+    }
+  }
+
+  function draw(now){
+    const vw = innerWidth, vh = innerHeight;
+    const scale = Math.max(vw/BASE_W, vh/BASE_H);
+    const offX = (vw - BASE_W*scale)/2;
+    const offY = (vh - BASE_H*scale)/2;
+
+    ctx.clearRect(0,0,vw,vh);
+    ctx.save();
+    ctx.translate(offX, offY);
+    ctx.scale(scale, scale);
+
+    const shakePx = world.shake>0 ? (Math.random()-0.5)*10*world.shake : 0;
+    const camX = world.camX + shakePx;
+    const camY = world.camY;
+
+    // fondo
+    if (bgImg.complete && bgImg.naturalWidth) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.fillStyle = "#05060a";
+      ctx.fillRect(0, 0, BASE_W, BASE_H);
+      const sW = bgImg.naturalWidth, sH = bgImg.naturalHeight;
+      const sc = BASE_W / sW;
+      const dW = BASE_W, dH = sH * sc;
+      const y0 = (BASE_H - dH) * 0.5;
+      ctx.drawImage(bgImg, 0, y0, dW, dH);
+    } else {
+      ctx.fillStyle = "#05060a";
+      ctx.fillRect(0,0,BASE_W,BASE_H);
+    }
+
+    // neblina
+    ctx.globalAlpha = 0.22;
+    for (let i=0;i<14;i++){
+      const x = (i*220 - (camX*0.16)%220);
+      const y = (80 - camY*0.10) + Math.sin((i+now*0.00035))*10;
+      ctx.fillStyle = "rgba(220,235,255,0.10)";
+      ctx.beginPath();
+      ctx.ellipse(x, y, 190, 64, 0, 0, Math.PI*2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    if (world.dangerPulse > 0){
+      ctx.globalAlpha = 0.18 * world.dangerPulse;
+      ctx.fillStyle = "rgba(0,0,0,1)";
+      ctx.fillRect(0,0,BASE_W,BASE_H);
+      ctx.globalAlpha = 1;
+    }
+
+    // cascada
+    drawWaterfall(camX, camY, now);
+
+    // roca item
+    drawRockItem(camX, camY);
+
+    // APKALLU
+    if (apkImg.complete && apkImg.naturalWidth && apkDecors.length){
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      for (const d of apkDecors){
+        ctx.globalAlpha = d.alpha ?? 1;
+        const baseX = d.tx * TILE + (TILE - d.w) / 2;
+        const baseY = d.ty * TILE;
+        const dx = Math.round(baseX + (d.ox||0) - camX);
+        const dy = Math.round(baseY + (d.oy||0) - camY);
+        ctx.drawImage(apkImg, dx, dy, d.w, d.h);
+      }
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
+
+    // tiles visibles
+    const startTx = Math.floor(camX / TILE) - 2;
+    const endTx   = Math.ceil((camX + BASE_W) / TILE) + 2;
+    const startTy = Math.floor(camY / TILE) - 2;
+    const endTy   = Math.ceil((camY + BASE_H) / TILE) + 2;
+
+    for(let ty=startTy; ty<=endTy; ty++){
+      for(let tx=startTx; tx<=endTx; tx++){
+        const t = tileAt(tx,ty);
+        if(t!==1 && t!==3 && t!==4 && t!==5) continue;
+        const x = tx*TILE - camX;
+        const y = ty*TILE - camY;
+
+        if (t === 1) {
+          if (tileImg.complete && tileImg.naturalWidth){
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(tileImg, PLATFORM_TILE.sx, PLATFORM_TILE.sy, TILE_SRC, TILE_SRC, x, y, TILE, TILE);
+          } else {
+            ctx.fillStyle="#1a2230";
+            ctx.fillRect(x,y,TILE,TILE);
+          }
+        }
+
+        if(t===3){
+          ctx.fillStyle = "rgba(140,190,255,0.18)";
+          ctx.fillRect(x+16,y+16,16,16);
+          ctx.strokeStyle = "rgba(140,190,255,0.70)";
+          ctx.strokeRect(x+16,y+16,16,16);
+        }
+
+        if(t===4){
+          ctx.fillStyle="#2b1c12";
+          ctx.fillRect(x+10, y+20, 28, 18);
+          ctx.fillStyle= world.openedChest ? "rgba(140,190,255,0.40)" : "rgba(255,255,255,0.12)";
+          ctx.fillRect(x+10, y+27, 28, 3);
+          ctx.fillStyle="#caa96a";
+          ctx.fillRect(x+23, y+24, 3, 12);
+          if (!world.openedChest){
+            ctx.fillStyle = "rgba(235,242,255,0.90)";
+            ctx.font = "bold 14px system-ui";
+            ctx.fillText("E", x+22, y+16);
+          }
+        }
+
+        if(t===5){
+          const p = 0.45 + 0.25*Math.sin(now*0.004 + tx*0.7);
+          ctx.fillStyle = `rgba(140,190,255,${p*0.10})`;
+          ctx.beginPath();
+          ctx.ellipse(x+TILE/2, y+TILE/2, 16, 22, 0, 0, Math.PI*2);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(140,190,255,${p*0.55})`;
+          ctx.stroke();
+        }
+      }
+    }
+
+    // plataformas móviles
+    for (const p of movingPlatforms){
+      drawPlatform(p.x - camX, p.y - camY, p.w, p.h);
+    }
+
+    // crawlers
+    for (const c of crawlers){
+      drawCrawler(c.x - camX, c.y - camY, c.w, c.h, now);
+    }
+
+    // bats
+    for (const b of bats) {
+      if (!b.alive) continue;
+      if (!batImg.complete || !batImg.naturalWidth) continue;
+
+      const bx = b.x - camX;
+      const by = b.y - camY;
+      const frame = b.frame || 0;
+      const sx = frame * BAT_FRAME_W;
+      const sy = 0;
+      const flip = b.vx < 0;
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(bx + (flip ? BAT_DW : 0), by);
+      ctx.scale(flip ? -1 : 1, 1);
+      ctx.drawImage(batImg, sx, sy, BAT_FRAME_W, BAT_FRAME_H, -BAT_DW / 2, -BAT_DH / 2, BAT_DW, BAT_DH);
+      ctx.restore();
+    }
+
+    // projectiles
+    drawProjectiles(camX, camY);
+
+    // Joseph + Player
+    drawJoseph(camX, camY, now);
+    drawPlayer(camX, camY, now);
+
+    // barras cine
+    ctx.fillStyle = "rgba(0,0,0,0.42)";
+    ctx.fillRect(0,0,BASE_W,36);
+    ctx.fillRect(0,BASE_H-36,BASE_W,36);
+
+    ctx.restore();
+  }
+
+  // ===== Interacción roca
+  function narrativeHints(){
+    if (world._started) return;
+    world._started = true;
+    say("Tip: recoge la roca (E) para habilitar proyectiles infinitos (F). Pierdes la habilidad si te golpean.", 4.0);
+  }
+
+  // ===== Reset
+  function resetGame(){
+    world.openedChest = false;
+    world.shake = 0;
+    world.msgQ = [];
+    world.msgT = 0;
+    world.dangerPulse = 0;
+    subtitleEl.textContent = "";
+    objPill.textContent = "Objetivo: llegar al cofre";
+
+    world.lastCheckpoint = { x: spawnTile.tx*TILE + 12, y: spawnTile.ty*TILE - 90 };
+
+    player.x = world.lastCheckpoint.x;
+    player.y = world.lastCheckpoint.y;
+    player.vx = 0; player.vy = 0;
+    player.hp = 3;
+    player.invT = 0;
+    player._animT = 0;
+    updateHPUI();
+
+    joseph.x = player.x - 140;
+    joseph.y = player.y;
+    joseph.vx = 0; joseph.vy = 0;
+
+    rockPower = false;
+    rockItem.available = true;
+    projectiles.length = 0;
+    fireCooldown = 0;
+    updateRockUI();
+
+    placeRockOnGround();
+
+    // reset narrativa
+    story.fired.clear();
+    story.maxX = player.x;
+    story.minY = player.y;
+
+    world._started = false;
+    say("Tip: click o tecla para activar audio si el navegador lo bloquea.", 3.0);
+  }
+
+  // ===== Loop
+  let last = performance.now();
+  function loop(now){
+    const dt = clamp((now-last)/1000, 0, 1/30);
+    last = now;
+    world.t += dt;
+
+    if(keys.has("r")) resetGame();
+
+    player.invT = Math.max(0, player.invT - dt);
+    fireCooldown = Math.max(0, fireCooldown - dt);
+
+    const left = keys.has("a") || keys.has("arrowleft");
+    const right = keys.has("d") || keys.has("arrowright");
+    const jump = keys.has("w") || keys.has("arrowup") || keys.has(" ");
+
+    // Disparo inicial cuando el jugador realmente explora
+    if (left || right){
+      fireOnce("start-1", () => {
+        say("La cueva está demasiado silenciosa… y eso no es normal.", 2.8);
+      });
+    }
+
+    const run = keys.has("shift");
+    const accel = 2300 * (run ? RUN_MULT : 1);
+
+    if(left){ player.vx -= accel*dt; player.facing=-1; }
+    if(right){ player.vx += accel*dt; player.facing= 1; }
+
+    if(!left && !right){
+      player.vx *= FRICTION;
+      if(Math.abs(player.vx)<8) player.vx=0;
+    }
+
+    const max = MAX_VX*(run?RUN_MULT:1);
+    player.vx = clamp(player.vx, -max, max);
+
+    if(jump && player.onGround){
+      player.vy = -JUMP_VY;
+      player.onGround = false;
+      playJumpSfx();
+    }
+
+    player.vy += GRAV*dt;
+    player.vy = clamp(player.vy, -1800, 1800);
+
+    updateMovingPlatforms(dt);
+
+    moveAndCollide(player, dt);
+    collideMovingPlatforms(player, dt);
+
+    updateBats(dt);
+    updateCrawlers(dt);
+    updateJoseph(dt);
+
+    if(player.y > MAP_H*TILE + 260) hitPlayer();
+
+    world.dangerPulse = Math.max(0, world.dangerPulse - dt*1.4);
+    checkNear();
+
+    // roca
+    tryPickRock();
+    if (pressedF()) fireRock();
+    updateProjectiles(dt);
+
+    // cascada
+    updateSplash(dt);
+
+    // cam + ui
+    updateCamera(dt);
+    updateSubtitle(dt);
+    narrativeHints();
+    updateStory();
+
+    draw(now);
+    requestAnimationFrame(loop);
+  }
+
+  // init
+  updateHPUI();
+  updateRockUI();
+
+  placeRockOnGround();
+  resetGame();
+
+  addEventListener("beforeunload", () => stopAllMusic());
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

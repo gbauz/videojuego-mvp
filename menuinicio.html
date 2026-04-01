@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>La proyección de Igor Astanov — Intro (Demo)</title>
+  <style>
+    :root { color-scheme: dark; }
+    html, body { height: 100%; margin: 0; background:#070a14; }
+    body {
+      display:grid; place-items:center;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      color:#dbe4ff;
+    }
+    .wrap {
+      width:min(1100px, 96vw);
+      display:grid;
+      gap:10px;
+      padding:14px 10px 18px;
+    }
+    .hud {
+      display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;
+      opacity:.95;
+      font-size:14px;
+      color:#b9c7ff;
+    }
+    .kbd { padding:2px 8px; border:1px solid rgba(185,199,255,.25); border-radius:10px; }
+    canvas {
+      width:100%;
+      height:auto;
+      aspect-ratio: 16/9;
+      border-radius:18px;
+      background: radial-gradient(1200px 800px at 50% 30%, #182257 0%, #0b1020 55%, #070a14 100%);
+      box-shadow: 0 30px 90px rgba(0,0,0,.55);
+      display:block;
+    }
+    .note { font-size:12px; opacity:.75; line-height:1.3; }
+    a { color:#a7c8ff; text-decoration:none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hud">
+      <div>
+        <strong>Intro — Acto I</strong>
+        <span style="opacity:.7">·</span>
+        <span>La Cueva de los Tayos</span>
+      </div>
+      <div>
+        <span class="kbd">Enter</span> iniciar ·
+        <span class="kbd">←</span><span class="kbd">→</span> moverte ·
+        <span class="kbd">E</span> interactuar ·
+        <span class="kbd">M</span> música
+      </div>
+    </div>
+    <canvas id="c" width="1280" height="720"></canvas>
+    <div class="note">
+      Demo en <b>HTML/CSS/JS</b> (sin sprites). Enfocado en tono: exploración lateral 2D, iluminación limitada, observación y diálogos mínimos.
+    </div>
+  </div>
+
+<script>
+(() => {
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+
+  // ---------- Helpers ----------
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (t) => t * t * (3 - 2 * t);
+  const now = () => performance.now() / 1000;
+
+  // ---------- Input ----------
+  const keys = new Set();
+  window.addEventListener("keydown", (e) => {
+    if (["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"," ","Enter"].includes(e.key)) e.preventDefault();
+    keys.add(e.key.toLowerCase());
+    if (e.key === "Enter") startIfNeeded();
+    if (e.key.toLowerCase() === "m") toggleAudio();
+  });
+  window.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+
+  // ---------- Audio (simple ambience) ----------
+  let audioOn = false;
+  let ac = null, noiseNode = null, humOsc = null, gain = null;
+
+  function makeNoiseBuffer(ctxAudio, seconds=2) {
+    const sr = ctxAudio.sampleRate;
+    const buf = ctxAudio.createBuffer(1, sr * seconds, sr);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      // soft noise
+      data[i] = (Math.random() * 2 - 1) * 0.08;
+    }
+    return buf;
+  }
+
+  function startAudio() {
+    if (audioOn) return;
+    try {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      gain = ac.createGain();
+      gain.gain.value = 0.0;
+      gain.connect(ac.destination);
+
+      // Wind/insects noise
+      const src = ac.createBufferSource();
+      src.buffer = makeNoiseBuffer(ac, 2.5);
+      src.loop = true;
+
+      const noiseFilter = ac.createBiquadFilter();
+      noiseFilter.type = "bandpass";
+      noiseFilter.frequency.value = 650;
+      noiseFilter.Q.value = 0.8;
+
+      src.connect(noiseFilter);
+      noiseFilter.connect(gain);
+      src.start();
+
+      // Low hum pulse
+      humOsc = ac.createOscillator();
+      humOsc.type = "sine";
+      humOsc.frequency.value = 42;
+
+      const humGain = ac.createGain();
+      humGain.gain.value = 0.08;
+
+      humOsc.connect(humGain);
+      humGain.connect(gain);
+      humOsc.start();
+
+      // Fade in
+      const t0 = ac.currentTime;
+      gain.gain.cancelScheduledValues(t0);
+      gain.gain.setValueAtTime(0.0, t0);
+      gain.gain.linearRampToValueAtTime(0.65, t0 + 1.2);
+
+      audioOn = true;
+      noiseNode = src;
+    } catch {
+      // ignore if blocked
+      audioOn = false;
+    }
+  }
+
+  function stopAudio() {
+    if (!audioOn) return;
+    try {
+      const t0 = ac.currentTime;
+      gain.gain.cancelScheduledValues(t0);
+      gain.gain.setValueAtTime(gain.gain.value, t0);
+      gain.gain.linearRampToValueAtTime(0.0, t0 + 0.4);
+      setTimeout(() => {
+        try { noiseNode?.stop(); } catch {}
+        try { humOsc?.stop(); } catch {}
+        try { ac?.close(); } catch {}
+        ac = null; noiseNode = null; humOsc = null; gain = null;
+      }, 450);
+    } finally {
+      audioOn = false;
+    }
+  }
+
+  function toggleAudio() {
+    if (!started) return;
+    if (audioOn) stopAudio();
+    else startAudio();
+  }
+
+  // ---------- World ----------
+  const W = () => canvas.width;
+  const H = () => canvas.height;
+
+  const world = {
+    // Lateral 2D strip
+    length: 2600,
+    groundY: 540,
+    caveX: 1400,
+    chestX: 2080,
+  };
+
+  const cam = { x: 0 };
+
+  const player = {
+    x: 320, y: world.groundY,
+    vx: 0,
+    facing: 1,
+    walk: 0,
+    lampOn: true,
+  };
+
+  const npc = {
+    x: 270, y: world.groundY,
+    follow: true,
+    talkCooldown: 0,
+  };
+
+  // ---------- Intro State Machine ----------
+  const STATE = {
+    TITLE: "TITLE",
+    FADE_IN: "FADE_IN",
+    ESTABLISH: "ESTABLISH",
+    WALK_TO_CAVE: "WALK_TO_CAVE",
+    INSIDE_HINT: "INSIDE_HINT",
+    APPROACH_CHEST: "APPROACH_CHEST",
+    READY: "READY",
+    OPENING: "OPENING",
+    END: "END",
+  };
+
+  let state = STATE.TITLE;
+  let stateT = 0;
+  let started = false;
+  let fade = 1;
+
+  const textQueue = [];
+  function say(line, seconds=3.2) {
+    textQueue.push({ line, t: 0, dur: seconds });
+  }
+
+  function setState(s) {
+    state = s;
+    stateT = 0;
+  }
+
+  function startIfNeeded() {
+    if (state !== STATE.TITLE) return;
+    started = true;
+    startAudio();
+    fade = 1;
+    setState(STATE.FADE_IN);
+    say("Selva. 05:43 AM.", 2.3);
+    say("Entrada a la Cueva de los Tayos.", 2.6);
+  }
+
+  // ---------- Interaction ----------
+  let chestOpened = false;
+  let parallelHint = 0; // 0..1 glow
+  function canInteractChest() {
+    return Math.abs(player.x - world.chestX) < 55 && state === STATE.READY && !chestOpened;
+  }
+
+  // ---------- Drawing ----------
+  function drawBackground(t) {
+    // Sky mist gradient
+    const g = ctx.createLinearGradient(0, 0, 0, H());
+    g.addColorStop(0, "#182257");
+    g.addColorStop(0.55, "#0b1020");
+    g.addColorStop(1, "#070a14");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W(), H());
+
+    // Distant fog bands
+    for (let i = 0; i < 6; i++) {
+      const y = 90 + i * 55 + Math.sin(t * 0.18 + i * 1.7) * 10;
+      ctx.globalAlpha = 0.06;
+      ctx.fillStyle = "#b9c7ff";
+      ctx.fillRect(0, y, W(), 36);
+    }
+    ctx.globalAlpha = 1;
+
+    // Jungle silhouettes (parallax)
+    const par1 = cam.x * 0.20;
+    const par2 = cam.x * 0.35;
+
+    function hills(offset, color, baseY, amp, step) {
+      ctx.beginPath();
+      ctx.moveTo(0, H());
+      for (let x = -step; x <= W() + step; x += step) {
+        const wx = x + offset;
+        const y = baseY + Math.sin(wx * 0.006) * amp + Math.sin(wx * 0.013) * (amp * 0.35);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(W(), H());
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+
+    hills(-par1, "rgba(10,14,28,0.95)", 470, 40, 60);
+    hills(-par2, "rgba(6,9,18,0.98)", 525, 30, 55);
+  }
+
+  function drawGround() {
+    // Ground band
+    ctx.fillStyle = "rgba(3,4,9,0.85)";
+    ctx.fillRect(0, world.groundY, W(), H() - world.groundY);
+
+    // Subtle rocks
+    for (let i = 0; i < 70; i++) {
+      const wx = i * 55 + (i % 3) * 17;
+      const x = wx - cam.x;
+      if (x < -80 || x > W()+80) continue;
+      const y = world.groundY + 18 + (i % 5) * 6;
+      ctx.globalAlpha = 0.15;
+      ctx.fillStyle = "#6b7cff";
+      ctx.fillRect(x, y, 28, 6);
+    }
+    ctx.globalAlpha = 1;
+
+    // Cave mouth
+    const caveX = world.caveX - cam.x;
+    const caveY = world.groundY;
+    ctx.save();
+    ctx.translate(caveX, caveY);
+
+    // Rock base
+    ctx.fillStyle = "rgba(12,15,30,0.98)";
+    ctx.beginPath();
+    ctx.moveTo(-180, 0);
+    ctx.bezierCurveTo(-130, -180, 130, -180, 180, 0);
+    ctx.lineTo(180, 160);
+    ctx.lineTo(-180, 160);
+    ctx.closePath();
+    ctx.fill();
+
+    // Dark entrance
+    ctx.fillStyle = "rgba(0,0,0,0.85)";
+    ctx.beginPath();
+    ctx.moveTo(-120, 0);
+    ctx.bezierCurveTo(-90, -120, 90, -120, 120, 0);
+    ctx.lineTo(120, 120);
+    ctx.lineTo(-120, 120);
+    ctx.closePath();
+    ctx.fill();
+
+    // Slight unnatural edges (hint)
+    ctx.globalAlpha = 0.18;
+    ctx.strokeStyle = "#b9c7ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-125, 0);
+    ctx.bezierCurveTo(-95, -128, 95, -128, 125, 0);
+    ctx.stroke();
+    ctx.restore();
+    ctx.globalAlpha = 1;
+
+    // Inside area cue (darker overlay after cave)
+    const cut = (world.caveX + 40) - cam.x;
+    if (cut < W()) {
+      const grd = ctx.createLinearGradient(cut, 0, W(), 0);
+      grd.addColorStop(0, "rgba(0,0,0,0)");
+      grd.addColorStop(0.65, "rgba(0,0,0,0.55)");
+      grd.addColorStop(1, "rgba(0,0,0,0.72)");
+      ctx.fillStyle = grd;
+      ctx.fillRect(cut, 0, W() - cut, H());
+    }
+
+    // Chest (further inside)
+    const chestX = world.chestX - cam.x;
+    const chestY = world.groundY + 18;
+    if (chestX > -120 && chestX < W()+120) {
+      ctx.save();
+      ctx.translate(chestX, chestY);
+
+      // pedestal rock
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = "rgba(14,18,40,0.85)";
+      ctx.fillRect(-44, 18, 88, 24);
+
+      // chest box
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = chestOpened ? "rgba(100,120,255,0.30)" : "rgba(25,32,70,0.95)";
+      ctx.fillRect(-32, -8, 64, 26);
+
+      // lid
+      ctx.fillStyle = chestOpened ? "rgba(160,180,255,0.35)" : "rgba(18,22,52,0.98)";
+      if (!chestOpened) {
+        ctx.fillRect(-34, -18, 68, 12);
+      } else {
+        // opened lid tilted
+        ctx.save();
+        ctx.rotate(-0.55);
+        ctx.translate(-12, -30);
+        ctx.fillRect(-34, -18, 68, 12);
+        ctx.restore();
+      }
+
+      // seam glow (parallel dream hint)
+      const glow = clamp(parallelHint, 0, 1);
+      if (glow > 0) {
+        ctx.globalAlpha = 0.08 + glow * 0.22;
+        ctx.fillStyle = "#b9c7ff";
+        ctx.fillRect(-34, -4, 68, 2);
+        ctx.globalAlpha = 0.06 + glow * 0.18;
+        ctx.beginPath();
+        ctx.arc(0, 10, 64, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function drawCharacter(x, y, facing, walkPhase, isPlayer) {
+    const sx = x - cam.x;
+    const sy = y;
+
+    // body
+    ctx.save();
+    ctx.translate(sx, sy);
+
+    // shadow on ground
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = "#000";
+    ctx.beginPath();
+    ctx.ellipse(0, 26, 16, 6, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // subtle walk bob
+    const bob = Math.sin(walkPhase * 10) * 2.2;
+
+    // legs
+    ctx.fillStyle = isPlayer ? "rgba(190,205,255,0.92)" : "rgba(150,165,220,0.85)";
+    const legSwing = Math.sin(walkPhase * 10) * 6;
+    ctx.fillRect(-6, 8 + bob, 5, 18 + legSwing * 0.02);
+    ctx.fillRect(1, 8 + bob, 5, 18 - legSwing * 0.02);
+
+    // torso
+    ctx.fillStyle = isPlayer ? "rgba(220,230,255,0.95)" : "rgba(175,190,240,0.88)";
+    ctx.fillRect(-9, -12 + bob, 18, 22);
+
+    // head
+    ctx.fillStyle = "rgba(235,240,255,0.95)";
+    ctx.beginPath();
+    ctx.arc(0, -22 + bob, 9, 0, Math.PI*2);
+    ctx.fill();
+
+    // backpack/gear hint
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = "#b9c7ff";
+    ctx.fillRect(7 * -facing, -10 + bob, 6, 12);
+    ctx.globalAlpha = 1;
+
+    // eye direction
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = "#0b1020";
+    ctx.fillRect((facing > 0 ? 2 : -4), -24 + bob, 2, 2);
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  }
+
+  function drawLightCone() {
+    // Limited dynamic light around player
+    const px = player.x - cam.x;
+    const py = player.y - 18;
+    const facing = player.facing;
+
+    // darkness overlay
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = "rgba(0,0,0,0.72)";
+    // outside cave is less dark
+    const outsideBoost = player.x < world.caveX ? 0.18 : 0.0;
+    ctx.fillStyle = `rgba(0,0,0,${0.72 - outsideBoost})`;
+    ctx.fillRect(0, 0, W(), H());
+
+    // cut a soft circle + cone
+    ctx.globalCompositeOperation = "destination-out";
+
+    // soft circle around player
+    {
+      const r = player.x < world.caveX ? 200 : 150;
+      const g = ctx.createRadialGradient(px, py, 0, px, py, r);
+      g.addColorStop(0, "rgba(0,0,0,0.95)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI*2);
+      ctx.fill();
+    }
+
+    // cone forward
+    if (player.lampOn) {
+      const len = player.x < world.caveX ? 320 : 420;
+      const spread = 0.32;
+      const tipX = px + facing * len;
+      const tipY = py - 35;
+      const baseY = py - 20;
+
+      ctx.beginPath();
+      ctx.moveTo(px, baseY);
+      ctx.lineTo(tipX, tipY + len * spread);
+      ctx.lineTo(tipX, tipY - len * spread);
+      ctx.closePath();
+
+      const g2 = ctx.createLinearGradient(px, py, tipX, tipY);
+      g2.addColorStop(0, "rgba(0,0,0,0.92)");
+      g2.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g2;
+      ctx.fill();
+    }
+
+    ctx.restore();
+
+    // subtle bloom on lit area
+    ctx.save();
+    ctx.globalAlpha = 0.10;
+    ctx.globalCompositeOperation = "screen";
+    ctx.fillStyle = "#b9c7ff";
+    ctx.beginPath();
+    ctx.arc(px, py, 120, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawTitle(t) {
+    drawBackground(t);
+    drawGround();
+
+    // vignette
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(0,0,W(),H());
+
+    // Title card
+    ctx.save();
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = "rgba(10,14,28,0.70)";
+    ctx.fillRect(0, 0, W(), H());
+
+    ctx.globalAlpha = 1;
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#e9efff";
+    ctx.font = "700 46px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+    ctx.fillText("La proyección de Igor Astanov", W()/2, H()/2 - 20);
+
+    ctx.globalAlpha = 0.82;
+    ctx.font = "500 18px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+    ctx.fillText("Acto I · Exploración · Iluminación limitada · Decisiones irreversibles", W()/2, H()/2 + 22);
+
+    const pulse = 0.35 + Math.sin(t*2.2)*0.18;
+    ctx.globalAlpha = 0.55 + pulse;
+    ctx.font = "600 16px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+    ctx.fillText("Presiona Enter para comenzar", W()/2, H()/2 + 78);
+
+    ctx.globalAlpha = 0.45;
+    ctx.font = "12px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+    ctx.fillText("M = música · E = interactuar (cuando aparezca) · ← → para moverte", W()/2, H()/2 + 106);
+    ctx.restore();
+  }
+
+  function drawTextBox(line, alpha=1) {
+    if (!line) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    const pad = 18;
+    const boxW = Math.min(920, W() - 140);
+    const boxH = 72;
+    const x = (W() - boxW) / 2;
+    const y = H() - boxH - 42;
+
+    ctx.fillStyle = "rgba(5,7,14,0.72)";
+    ctx.fillRect(x, y, boxW, boxH);
+
+    ctx.strokeStyle = "rgba(185,199,255,0.22)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, boxW, boxH);
+
+    ctx.fillStyle = "rgba(233,239,255,0.92)";
+    ctx.font = "500 18px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(line, W()/2, y + boxH/2);
+
+    ctx.restore();
+  }
+
+  function drawPromptInteract() {
+    if (!canInteractChest()) return;
+    ctx.save();
+    ctx.globalAlpha = 0.92;
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(233,239,255,0.95)";
+    ctx.font = "700 16px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+    const pulse = 0.55 + Math.sin(now()*6)*0.20;
+    ctx.globalAlpha = pulse;
+    ctx.fillText("Presiona E para abrir el cofre", W()/2, 92);
+    ctx.restore();
+  }
+
+  // ---------- Update ----------
+  function update(dt, t) {
+    if (state === STATE.TITLE) return;
+
+    stateT += dt;
+
+    // Text queue update
+    if (textQueue.length) {
+      textQueue[0].t += dt;
+      if (textQueue[0].t > textQueue[0].dur) textQueue.shift();
+    }
+
+    // Defaults
+    const left = keys.has("arrowleft") || keys.has("a");
+    const right = keys.has("arrowright") || keys.has("d");
+    const interact = keys.has("e");
+
+    // Auto camera baseline
+    const desiredCam = clamp(player.x - W() * 0.35, 0, world.length - W());
+    cam.x = lerp(cam.x, desiredCam, 1 - Math.pow(0.0001, dt)); // smooth
+
+    // NPC follow (simple)
+    const followDist = 60;
+    const targetX = player.x - followDist;
+    npc.talkCooldown = Math.max(0, npc.talkCooldown - dt);
+    npc.x = lerp(npc.x, targetX, 1 - Math.pow(0.001, dt));
+
+    // Movement control depends on state
+    let allowControl = false;
+
+    switch (state) {
+      case STATE.FADE_IN: {
+        fade = lerp(1, 0, smoothstep(clamp(stateT / 1.2, 0, 1)));
+        player.x = lerp(player.x, 320, 1 - Math.pow(0.001, dt));
+        if (stateT > 1.35) setState(STATE.ESTABLISH);
+      } break;
+
+      case STATE.ESTABLISH: {
+        // Slow pan + minimal motion
+        const target = 460;
+        player.x = lerp(player.x, target, 1 - Math.pow(0.0015, dt));
+        if (stateT > 2.6) {
+          say("Joseph: “¿Notas algo raro?… La señal debería estar muerta aquí.”", 3.4);
+          setState(STATE.WALK_TO_CAVE);
+        }
+      } break;
+
+      case STATE.WALK_TO_CAVE: {
+        // Auto-walk to cave entrance
+        const target = world.caveX - 120;
+        const dir = Math.sign(target - player.x);
+        player.vx = dir * 110;
+        player.facing = dir || player.facing;
+        player.walk += dt * 1.0;
+
+        player.x += player.vx * dt;
+        if (Math.abs(target - player.x) < 10) {
+          player.x = target;
+          player.vx = 0;
+          say("Charles: “Los dispositivos… siguen funcionando.”", 3.2);
+          say("Joseph: “Eso no es normal.”", 2.4);
+          setState(STATE.INSIDE_HINT);
+        }
+      } break;
+
+      case STATE.INSIDE_HINT: {
+        // Pause, then allow player to move into the cave
+        if (stateT > 2.8) {
+          say("El aire cambia. La roca parece… diseñada.", 3.0);
+          setState(STATE.APPROACH_CHEST);
+        }
+      } break;
+
+      case STATE.APPROACH_CHEST: {
+        allowControl = true;
+
+        // In-cave subtle anomaly: tiny flicker in lighting cue
+        const flicker = (Math.sin(t*8.5) * 0.5 + 0.5) * 0.05;
+        player.lampOn = true;
+
+        // Player control
+        const speed = 170;
+        let ax = 0;
+        if (left) ax -= 1;
+        if (right) ax += 1;
+
+        player.vx = ax * speed;
+        if (ax !== 0) {
+          player.facing = ax;
+          player.walk += dt;
+        } else {
+          player.walk *= Math.pow(0.001, dt);
+        }
+
+        player.x = clamp(player.x + player.vx * dt, 0, world.length);
+
+        // Reactions near chest (ambient micro-dialogue)
+        if (!chestOpened && Math.abs(player.x - world.chestX) < 220 && npc.talkCooldown <= 0) {
+          npc.talkCooldown = 5.0;
+          say("Joseph: “Eso… no es una formación natural.”", 3.2);
+        }
+
+        // When close enough, go READY (shows E prompt)
+        if (!chestOpened && Math.abs(player.x - world.chestX) < 80) {
+          setState(STATE.READY);
+        }
+
+        // Small flicker influences hint glow
+        parallelHint = lerp(parallelHint, 0.2 + flicker, 1 - Math.pow(0.001, dt));
+      } break;
+
+      case STATE.READY: {
+        allowControl = true;
+
+        const speed = 145;
+        let ax = 0;
+        if (left) ax -= 1;
+        if (right) ax += 1;
+
+        player.vx = ax * speed;
+        if (ax !== 0) {
+          player.facing = ax;
+          player.walk += dt;
+        }
+
+        player.x = clamp(player.x + player.vx * dt, 0, world.length);
+
+        // If player walks away, return
+        if (!chestOpened && Math.abs(player.x - world.chestX) > 120) {
+          setState(STATE.APPROACH_CHEST);
+        }
+
+        // Grow the hint glow
+        parallelHint = lerp(parallelHint, 0.55, 1 - Math.pow(0.0005, dt));
+
+        if (interact && canInteractChest()) {
+          chestOpened = true;
+          say("Charles coloca sus manos en el cierre.", 2.3);
+          say("El metal está… tibio.", 2.1);
+          setState(STATE.OPENING);
+        }
+      } break;
+
+      case STATE.OPENING: {
+        // Lock control
+        player.vx = 0;
+
+        // Intensify glow
+        parallelHint = lerp(parallelHint, 1.0, 1 - Math.pow(0.0001, dt));
+
+        // Visual/sonic transition — we do visual only here
+        if (stateT > 1.1 && stateT < 1.2) {
+          say("Joseph: “Charles… espera—”", 2.2);
+        }
+        if (stateT > 2.5) {
+          say("SUEÑO PARALELO", 2.4);
+          setState(STATE.END);
+        }
+      } break;
+
+      case STATE.END: {
+        // Fade to white-ish then to black
+        // handled in draw
+      } break;
+    }
+
+    // Extra: if user presses Enter mid intro, skip to control part (not full skip)
+    if (keys.has("enter") && state !== STATE.TITLE && state !== STATE.APPROACH_CHEST && state !== STATE.READY) {
+      // quick-forward to exploration
+      setState(STATE.APPROACH_CHEST);
+      textQueue.length = 0;
+      say("Explora. Observa. Avanza cuando decidas.", 3.0);
+    }
+  }
+
+  // ---------- Render ----------
+  function render(t) {
+    // Title
+    if (state === STATE.TITLE) {
+      drawTitle(t);
+      return;
+    }
+
+    drawBackground(t);
+    drawGround();
+
+    // Characters
+    drawCharacter(npc.x, npc.y, player.facing, player.walk * 0.9, false);
+    drawCharacter(player.x, player.y, player.facing, player.walk, true);
+
+    // Lighting overlay
+    drawLightCone();
+
+    // Text queue
+    if (textQueue.length) {
+      const cur = textQueue[0];
+      const inT = clamp(cur.t / 0.25, 0, 1);
+      const outT = clamp((cur.dur - cur.t) / 0.35, 0, 1);
+      const a = smoothstep(Math.min(inT, outT));
+      drawTextBox(cur.line, a);
+    }
+
+    // Prompts
+    drawPromptInteract();
+
+    // Fade in/out overlays
+    if (state === STATE.FADE_IN) {
+      ctx.fillStyle = `rgba(0,0,0,${fade})`;
+      ctx.fillRect(0,0,W(),H());
+    }
+
+    if (state === STATE.END) {
+      // Pulse to "parallel dream"
+      const p = clamp(stateT / 1.8, 0, 1);
+      const s = smoothstep(p);
+      // bloom
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      ctx.globalAlpha = 0.25 * s;
+      ctx.fillStyle = "#b9c7ff";
+      ctx.fillRect(0, 0, W(), H());
+      ctx.restore();
+
+      // then fade to black
+      const f = clamp((stateT - 1.0) / 1.4, 0, 1);
+      ctx.fillStyle = `rgba(0,0,0,${smoothstep(f)})`;
+      ctx.fillRect(0,0,W(),H());
+
+      // title
+      if (stateT < 1.6) {
+        ctx.save();
+        ctx.globalAlpha = 0.9 * (1 - smoothstep(f));
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#e9efff";
+        ctx.font = "800 44px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+        ctx.fillText("SUEÑO PARALELO", W()/2, H()/2);
+        ctx.restore();
+      }
+      if (stateT > 2.3) {
+        ctx.save();
+        ctx.globalAlpha = 0.55;
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#b9c7ff";
+        ctx.font = "600 14px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+        ctx.fillText("Fin de la intro (Acto I). Aquí arrancaría el Acto II.", W()/2, H()/2 + 54);
+        ctx.restore();
+      }
+    }
+  }
+
+  // ---------- Main loop ----------
+  let last = performance.now();
+  function loop() {
+    const t = now();
+    const ts = performance.now();
+    const dt = clamp((ts - last) / 1000, 0, 1/20);
+    last = ts;
+
+    update(dt, t);
+    render(t);
+
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // Auto focus
+  canvas.tabIndex = 0;
+  canvas.addEventListener("click", () => {
+    canvas.focus();
+    if (!started) startIfNeeded();
+    // resume audio if blocked until gesture
+    if (started && ac && ac.state === "suspended") ac.resume();
+  });
+
+})();
+</script>
+</body>
+</html>

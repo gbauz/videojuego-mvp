@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Cueva de los Tayos — Menú</title>
+
+<style>
+  :root{
+    --bg:#05060a;
+    --panel: rgba(10,12,16,.55);
+    --border: rgba(255,255,255,.10);
+    --text: rgba(235,242,255,.92);
+    --muted: rgba(235,242,255,.70);
+    --accent: rgba(140,190,255,.95);
+    --accent2: rgba(120,210,255,.95);
+  }
+  *{ box-sizing:border-box; }
+  html,body{
+    margin:0;
+    width:100%;
+    height:100%;
+    overflow:hidden;
+    background: var(--bg);
+    font-family: system-ui, Arial, sans-serif;
+    color: var(--text);
+  }
+
+  /* Fondo canvas */
+  canvas{
+    position:fixed;
+    inset:0;
+    width:100vw;
+    height:100vh;
+  }
+
+  /* HUD */
+  .hud{
+    position:fixed;
+    top:10px; left:14px; right:14px;
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:12px;
+    pointer-events:none;
+    font-weight:900;
+    letter-spacing:.4px;
+    text-shadow: 0 2px 18px rgba(0,0,0,.7);
+    z-index:3;
+  }
+  .hud small{
+    display:block;
+    font-weight:600;
+    opacity:.78;
+    letter-spacing:.2px;
+    margin-top:2px;
+  }
+
+  /* Contenedor central */
+  .wrap{
+    position:fixed;
+    inset:0;
+    display:grid;
+    place-items:center;
+    padding:18px;
+    z-index:2;
+  }
+  .card{
+    width:min(720px, 92vw);
+    border-radius:18px;
+    background: var(--panel);
+    border:1px solid var(--border);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 24px 80px rgba(0,0,0,.55);
+    overflow:hidden;
+  }
+  .card-header{
+    padding:18px 18px 12px;
+    border-bottom:1px solid rgba(255,255,255,.08);
+  }
+  .title{
+    font-size:20px;
+    font-weight:950;
+    margin:0;
+  }
+  .subtitle{
+    margin:6px 0 0;
+    color: var(--muted);
+    font-size:13px;
+    line-height:1.35;
+  }
+
+  .card-body{
+    display:grid;
+    grid-template-columns: 1.1fr .9fr;
+    gap:14px;
+    padding:14px 18px 18px;
+  }
+
+  /* Botonera */
+  .menu{
+    display:grid;
+    gap:10px;
+  }
+  .btn{
+    width:100%;
+    cursor:pointer;
+    border-radius:14px;
+    border:1px solid rgba(255,255,255,.12);
+    background: rgba(7,10,15,.65);
+    color: var(--text);
+    padding:14px 14px;
+    font-weight:900;
+    letter-spacing:.3px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    transition: transform .12s ease, border-color .12s ease, background .12s ease;
+  }
+  .btn:hover{
+    transform: translateY(-1px);
+    border-color: rgba(140,190,255,.42);
+    background: rgba(7,10,15,.78);
+  }
+  .btn:active{ transform: translateY(0px) scale(.995); }
+  .btn .hint{
+    font-weight:800;
+    opacity:.8;
+    font-size:12px;
+    color: var(--muted);
+  }
+
+  /* Panel derecho */
+  .side{
+    border-radius:14px;
+    border:1px solid rgba(255,255,255,.10);
+    background: rgba(7,10,15,.45);
+    padding:12px;
+    display:grid;
+    gap:10px;
+    align-content:start;
+  }
+  .row{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+  }
+  .label{
+    font-size:12px;
+    color: var(--muted);
+    font-weight:800;
+    letter-spacing:.2px;
+  }
+
+  select{
+    appearance:none;
+    -webkit-appearance:none;
+    -moz-appearance:none;
+    cursor:pointer;
+    border-radius:12px;
+    border:1px solid rgba(255,255,255,.12);
+    background: rgba(10,12,16,.65);
+    color: var(--text);
+    padding:10px 12px;
+    font-weight:900;
+    width: 170px;
+  }
+
+  .kbd{
+    font-size:12px;
+    color: rgba(235,242,255,.78);
+    border:1px solid rgba(255,255,255,.12);
+    background: rgba(0,0,0,.25);
+    padding:6px 8px;
+    border-radius:10px;
+    display:inline-flex;
+    gap:6px;
+    align-items:center;
+    font-weight:900;
+  }
+
+  /* Footer mini */
+  .footer{
+    padding:12px 18px 16px;
+    border-top:1px solid rgba(255,255,255,.08);
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:10px;
+    color: var(--muted);
+    font-size:12px;
+  }
+
+  /* Social icons */
+  .social-icons{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    pointer-events:auto;
+  }
+  .social-icon{
+    width:28px;
+    height:28px;
+    border-radius:8px;
+    border:1px solid rgba(255,255,255,.12);
+    background: rgba(7,10,15,.65);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    cursor:pointer;
+    transition: transform .12s ease, border-color .12s ease, background .12s ease;
+    text-decoration:none;
+  }
+  .social-icon:hover{
+    transform: translateY(-1px);
+    border-color: rgba(140,190,255,.42);
+    background: rgba(7,10,15,.85);
+  }
+  .social-icon:active{
+    transform: translateY(0px) scale(.95);
+  }
+  .social-icon svg{
+    width:16px;
+    height:16px;
+    fill: var(--text);
+  }
+
+  /* Modal */
+  .modal-backdrop{
+    position:fixed;
+    inset:0;
+    background: rgba(0,0,0,.6);
+    display:none;
+    place-items:center;
+    z-index:5;
+    padding:16px;
+  }
+  .modal{
+    width:min(520px, 94vw);
+    border-radius:16px;
+    background: rgba(10,12,16,.78);
+    border:1px solid rgba(255,255,255,.12);
+    backdrop-filter: blur(8px);
+    box-shadow: 0 28px 90px rgba(0,0,0,.65);
+    overflow:hidden;
+  }
+  .modal h3{
+    margin:0;
+    padding:14px 14px 10px;
+    border-bottom:1px solid rgba(255,255,255,.08);
+    font-size:16px;
+    font-weight:950;
+  }
+  .modal .content{
+    padding:12px 14px 14px;
+    display:grid;
+    gap:10px;
+  }
+  .modal p{
+    margin:0;
+    color: var(--muted);
+    font-size:13px;
+    line-height:1.35;
+  }
+  .modal input{
+    width:100%;
+    border-radius:12px;
+    border:1px solid rgba(255,255,255,.12);
+    background: rgba(0,0,0,.25);
+    color: var(--text);
+    padding:12px 12px;
+    font-weight:900;
+    letter-spacing:.6px;
+    outline:none;
+  }
+  .modal .actions{
+    display:flex;
+    gap:10px;
+    justify-content:flex-end;
+  }
+  .btn2{
+    cursor:pointer;
+    border-radius:12px;
+    border:1px solid rgba(255,255,255,.12);
+    background: rgba(7,10,15,.70);
+    color: var(--text);
+    padding:10px 12px;
+    font-weight:950;
+  }
+  .btn2.primary{
+    border-color: rgba(140,190,255,.35);
+    background: rgba(70,120,190,.22);
+  }
+  .toast{
+    position:fixed;
+    left:50%;
+    bottom:18px;
+    transform: translateX(-50%);
+    background: rgba(10,12,16,.78);
+    border:1px solid rgba(255,255,255,.12);
+    color: var(--text);
+    padding:10px 12px;
+    border-radius:12px;
+    font-weight:900;
+    font-size:12px;
+    opacity:0;
+    pointer-events:none;
+    transition: opacity .18s ease, transform .18s ease;
+    z-index:6;
+  }
+  .toast.show{
+    opacity:1;
+    transform: translateX(-50%) translateY(-2px);
+  }
+  .ad-container{
+    position:fixed;
+    bottom:10px;
+    left:50%;
+    transform:translateX(-50%);
+    z-index:4;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    min-height:90px;
+  }
+</style>
+</head>
+
+<body>
+
+<div class="hud">
+  <div>
+    CUEVA DE LOS TAYOS
+    <small id="hudSub">Menú de inicio</small>
+  </div>
+  <div style="text-align:right;">
+    <span class="kbd">Enter <span style="opacity:.6">·</span> Start</span>
+    <small id="hudHint">Esc · cerrar</small>
+  </div>
+</div>
+
+<canvas id="bg"></canvas>
+
+<div class="wrap">
+  <div class="card">
+    <div class="card-header">
+      <h1 class="title" id="tTitle">Acto I — Inicio</h1>
+      <p class="subtitle" id="tDesc">El magnetismo cambió. Y el camino se abrió.</p>
+    </div>
+
+    <div class="card-body">
+      <div class="menu">
+        <button class="btn" id="btnStart">
+          <span id="tStart">Iniciar juego</span>
+          <span class="hint" id="tStartHint">Ir a index.html</span>
+        </button>
+
+        <button class="btn" id="btnKey">
+          <span id="tKey">Clave niveles</span>
+          <span class="hint" id="tKeyHint">Desbloquear</span>
+        </button>
+
+        <button class="btn" id="btnCredits">
+          <span id="tCredits">Créditos</span>
+          <span class="hint" id="tCreditsHint">Ver</span>
+        </button>
+      </div>
+
+      <div class="side">
+        <div class="row">
+          <div class="label" id="tLang">Idioma</div>
+          <select id="langSel" aria-label="Idioma">
+            <option value="es">Español</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <div class="label" id="tSavedKey">Clave guardada</div>
+          <div class="kbd" id="savedKey">—</div>
+        </div>
+
+        <div class="row">
+          <div class="label" id="tTip">Tip</div>
+          <div class="kbd" id="tipBox">Enter · Start</div>
+        </div>
+
+        <div style="height:6px"></div>
+
+        <div class="label" id="tNote" style="line-height:1.35;">
+          Nota: este menú guarda idioma/clave para que tu juego los lea luego desde <b>localStorage</b>.
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div id="tFooterLeft">© Proyecto — Proyeccion de Igor Astanov</div>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <div id="tFooterRight">v0.1 · Menú</div>
+        <div class="social-icons">
+          <a href="https://discord.gg/PWHHuhVX" target="_blank" class="social-icon" title="Discord" aria-label="Discord">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515a.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0a12.64 12.64 0 0 0-.617-1.25a.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057a19.9 19.9 0 0 0 5.993 3.03a.078.078 0 0 0 .084-.028a14.09 14.09 0 0 0 1.226-1.994a.076.076 0 0 0-.041-.106a13.107 13.107 0 0 1-1.872-.892a.077.077 0 0 1-.008-.128a10.2 10.2 0 0 0 .372-.292a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127a12.299 12.299 0 0 1-1.873.892a.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028a19.839 19.839 0 0 0 6.002-3.03a.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419c0-1.333.956-2.419 2.157-2.419c1.21 0 2.176 1.096 2.157 2.42c0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419c0-1.333.955-2.419 2.157-2.419c1.21 0 2.176 1.096 2.157 2.42c0 1.333-.946 2.418-2.157 2.418z"/>
+            </svg>
+          </a>
+          <a href="https://paypal.me/donaciones127" target="_blank" class="social-icon" title="PayPal Donaciones" aria-label="PayPal Donaciones">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path d="M20.067 8.478c.492.88.556 2.014.3 3.327c-.74 3.806-3.276 5.12-6.514 5.12h-.5a.805.805 0 0 0-.794.68l-.04.22l-.63 3.993l-.032.17a.804.804 0 0 1-.794.68H7.72a.483.483 0 0 1-.477-.558L7.418 21h1.518l.95-6.02h1.385c4.678 0 7.75-2.203 8.796-6.502zm-2.96-5.09c.762.868.983 2.122.84 3.578c-.74 3.806-3.276 5.12-6.514 5.12h-.5a.805.805 0 0 0-.794.68l-.04.22l-.63 3.993l-.032.17a.804.804 0 0 1-.794.68H7.72a.483.483 0 0 1-.477-.558l1.722-10.91a.965.965 0 0 1 .952-.815h4.013c1.71 0 3.08.218 4.177.832z"/>
+            </svg>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Clave -->
+<div class="modal-backdrop" id="modalBack" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal">
+    <h3 id="mTitle">Clave de niveles</h3>
+    <div class="content">
+      <p id="mDesc">Ingresa una clave para desbloquear niveles. (por ahora solo la guardamos)</p>
+      <input id="keyInput" placeholder="EJ: TAYOS-001" maxlength="32" autocomplete="off" spellcheck="false"/>
+      <div class="actions">
+        <button class="btn2" id="mCancel">Cancelar</button>
+        <button class="btn2 primary" id="mSave">Guardar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">Guardado</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById("bg");
+  const ctx = canvas.getContext("2d");
+
+  const BASE_W = 1280, BASE_H = 720;
+
+  function resize(){
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = innerWidth * dpr;
+    canvas.height = innerHeight * dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  addEventListener("resize", resize);
+  resize();
+
+  function view(){
+    const scale = Math.max(innerWidth/BASE_W, innerHeight/BASE_H);
+    return {
+      scale,
+      offX:(innerWidth-BASE_W*scale)/2,
+      offY:(innerHeight-BASE_H*scale)/2
+    };
+  }
+
+  // Fondo: si quieres usar una imagen real, ponla aquí y se hará contain.
+  const bgImg = new Image();
+  bgImg.src = "./assets/entradacueva.png"; // opcional: usa la misma que tu intro
+
+  function drawContain(img){
+    if(!(img.complete && img.naturalWidth)) return;
+    const sc = Math.min(BASE_W/img.naturalWidth, BASE_H/img.naturalHeight);
+    const dW = img.naturalWidth*sc;
+    const dH = img.naturalHeight*sc;
+    const x0 = (BASE_W-dW)*0.5;
+    const y0 = (BASE_H-dH)*0.5;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, x0, y0, dW, dH);
+  }
+
+  let t = 0;
+
+  function drawFog(){
+    // niebla suave sin "luces fuertes": solo ruido/ondas muy sutiles
+    const grad = ctx.createLinearGradient(0,0,0,BASE_H);
+    grad.addColorStop(0, "rgba(0,0,0,.35)");
+    grad.addColorStop(1, "rgba(0,0,0,.65)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0,0,BASE_W,BASE_H);
+
+    // ondas leves
+    ctx.globalAlpha = 0.10;
+    ctx.fillStyle = "rgba(235,242,255,1)";
+    for(let i=0;i<6;i++){
+      const y = 110 + i*110 + Math.sin(t*0.6 + i)*10;
+      ctx.fillRect(0, y, BASE_W, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function draw(){
+    const {scale,offX,offY} = view();
+    ctx.clearRect(0,0,innerWidth,innerHeight);
+
+    ctx.save();
+    ctx.translate(offX,offY);
+    ctx.scale(scale,scale);
+
+    ctx.fillStyle = "#05060a";
+    ctx.fillRect(0,0,BASE_W,BASE_H);
+
+    drawContain(bgImg);
+    drawFog();
+
+    ctx.restore();
+    t += 0.016;
+  }
+
+  function loop(){
+    draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // ================== UI / Idioma ==================
+  const LANG_KEY = "tayos_lang";
+  const LEVEL_KEY = "tayos_level_key";
+
+  const langSel = document.getElementById("langSel");
+  const savedKey = document.getElementById("savedKey");
+
+  const ui = {
+    hudSub: document.getElementById("hudSub"),
+    hudHint: document.getElementById("hudHint"),
+    tTitle: document.getElementById("tTitle"),
+    tDesc: document.getElementById("tDesc"),
+    tStart: document.getElementById("tStart"),
+    tStartHint: document.getElementById("tStartHint"),
+    tKey: document.getElementById("tKey"),
+    tKeyHint: document.getElementById("tKeyHint"),
+    tCredits: document.getElementById("tCredits"),
+    tCreditsHint: document.getElementById("tCreditsHint"),
+    tLang: document.getElementById("tLang"),
+    tSavedKey: document.getElementById("tSavedKey"),
+    tTip: document.getElementById("tTip"),
+    tipBox: document.getElementById("tipBox"),
+    tNote: document.getElementById("tNote"),
+    tFooterLeft: document.getElementById("tFooterLeft"),
+    tFooterRight: document.getElementById("tFooterRight"),
+
+    // Modal
+    modalBack: document.getElementById("modalBack"),
+    mTitle: document.getElementById("mTitle"),
+    mDesc: document.getElementById("mDesc"),
+    keyInput: document.getElementById("keyInput"),
+    mCancel: document.getElementById("mCancel"),
+    mSave: document.getElementById("mSave"),
+
+    toast: document.getElementById("toast"),
+
+    btnStart: document.getElementById("btnStart"),
+    btnKey: document.getElementById("btnKey"),
+    btnCredits: document.getElementById("btnCredits"),
+  };
+
+  const TEXT = {
+    es: {
+      hudSub: "Menú de inicio",
+      hudHint: "Esc · cerrar",
+      title: "Acto I — Inicio",
+      desc: "El magnetismo cambió. Y el camino se abrió.",
+      start: "Iniciar juego",
+      startHint: "Ir a index.html",
+      key: "Clave niveles",
+      keyHint: "Desbloquear",
+      credits: "Créditos",
+      creditsHint: "Ver",
+      lang: "Idioma",
+      savedKey: "Clave guardada",
+      tip: "Tip",
+      tipBox: "Enter · Start",
+      note: "Nota: este menú guarda idioma/clave para que tu juego los lea luego desde <b>localStorage</b>.",
+      footerLeft: "© Proyecto — Cueva de los Tayos",
+      footerRight: "v0.1 · Menú",
+      mTitle: "Clave de niveles",
+      mDesc: "Ingresa una clave para desbloquear niveles. (por ahora solo la guardamos)",
+      mCancel: "Cancelar",
+      mSave: "Guardar",
+      toastSaved: "Clave guardada",
+      toastLang: "Idioma guardado",
+      creditsMsg: "Créditos (demo): Proyecto Cueva de los Tayos."
+    },
+    en: {
+      hudSub: "Main menu",
+      hudHint: "Esc · close",
+      title: "Act I — Start",
+      desc: "The magnetism changed. And the path opened.",
+      start: "Start game",
+      startHint: "Go to index.html",
+      key: "Level key",
+      keyHint: "Unlock",
+      credits: "Credits",
+      creditsHint: "View",
+      lang: "Language",
+      savedKey: "Saved key",
+      tip: "Tip",
+      tipBox: "Enter · Start",
+      note: "Note: this menu saves language/key so your game can read them later from <b>localStorage</b>.",
+      footerLeft: "© Project — Cueva de los Tayos",
+      footerRight: "v0.1 · Menu",
+      mTitle: "Level key",
+      mDesc: "Enter a key to unlock levels. (for now we only save it)",
+      mCancel: "Cancel",
+      mSave: "Save",
+      toastSaved: "Key saved",
+      toastLang: "Language saved",
+      creditsMsg: "Credits (demo): Cueva de los Tayos project."
+    }
+  };
+
+  function toast(msg){
+    ui.toast.textContent = msg;
+    ui.toast.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(()=>ui.toast.classList.remove("show"), 1400);
+  }
+
+  function applyLang(lang){
+    document.documentElement.lang = lang;
+
+    const T = TEXT[lang] || TEXT.es;
+    ui.hudSub.textContent = T.hudSub;
+    ui.hudHint.textContent = T.hudHint;
+
+    ui.tTitle.textContent = T.title;
+    ui.tDesc.textContent = T.desc;
+
+    ui.tStart.textContent = T.start;
+    ui.tStartHint.textContent = T.startHint;
+
+    ui.tKey.textContent = T.key;
+    ui.tKeyHint.textContent = T.keyHint;
+
+    ui.tCredits.textContent = T.credits;
+    ui.tCreditsHint.textContent = T.creditsHint;
+
+    ui.tLang.textContent = T.lang;
+    ui.tSavedKey.textContent = T.savedKey;
+    ui.tTip.textContent = T.tip;
+    ui.tipBox.textContent = T.tipBox;
+
+    ui.tNote.innerHTML = T.note;
+    ui.tFooterLeft.textContent = T.footerLeft;
+    ui.tFooterRight.textContent = T.footerRight;
+
+    ui.mTitle.textContent = T.mTitle;
+    ui.mDesc.textContent = T.mDesc;
+    ui.mCancel.textContent = T.mCancel;
+    ui.mSave.textContent = T.mSave;
+  }
+
+  function syncSavedKey(){
+    const k = localStorage.getItem(LEVEL_KEY);
+    savedKey.textContent = (k && k.trim()) ? k.trim() : "—";
+  }
+
+  // Load saved settings
+  const savedLang = localStorage.getItem(LANG_KEY) || "es";
+  langSel.value = savedLang;
+  applyLang(savedLang);
+  syncSavedKey();
+
+  // Language change
+  langSel.addEventListener("change", () => {
+    const lang = langSel.value;
+    localStorage.setItem(LANG_KEY, lang);
+    applyLang(lang);
+    toast(TEXT[lang].toastLang);
+  });
+
+  // Buttons
+  ui.btnStart.addEventListener("click", () => {
+    // Start game
+    window.location.href = "animacion.html";
+  });
+
+  function openModal(){
+    ui.modalBack.style.display = "grid";
+    ui.modalBack.setAttribute("aria-hidden", "false");
+    ui.keyInput.value = localStorage.getItem(LEVEL_KEY) || "";
+    setTimeout(()=>ui.keyInput.focus(), 0);
+  }
+  function closeModal(){
+    ui.modalBack.style.display = "none";
+    ui.modalBack.setAttribute("aria-hidden", "true");
+  }
+
+  ui.btnKey.addEventListener("click", openModal);
+
+  ui.mCancel.addEventListener("click", closeModal);
+  ui.modalBack.addEventListener("pointerdown", (e) => {
+    if(e.target === ui.modalBack) closeModal();
+  });
+
+  ui.mSave.addEventListener("click", () => {
+    const key = ui.keyInput.value.trim();
+    if(key){
+      localStorage.setItem(LEVEL_KEY, key);
+    }else{
+      localStorage.removeItem(LEVEL_KEY);
+    }
+    syncSavedKey();
+    closeModal();
+    const lang = langSel.value;
+    toast(TEXT[lang].toastSaved);
+  });
+
+  ui.btnCredits.addEventListener("click", () => {
+    const lang = langSel.value;
+    toast(TEXT[lang].creditsMsg);
+  });
+
+  // Keyboard shortcuts
+  addEventListener("keydown", (e) => {
+    if(e.key === "Enter"){
+      // Enter = start
+      window.location.href = "index.html";
+    }
+    if(e.key === "Escape"){
+      // close modal if open
+      if(ui.modalBack.style.display === "grid") closeModal();
+    }
+    if(e.key.toLowerCase() === "l"){
+      // L = toggle language quick
+      const next = (langSel.value === "es") ? "en" : "es";
+      langSel.value = next;
+      localStorage.setItem(LANG_KEY, next);
+      applyLang(next);
+      toast(TEXT[next].toastLang);
+    }
+  });
+
+})();
+</script>
+<!-- ===== Adsterra Banner ===== -->
+<div class="ad-container">
+  <script>
+    atOptions = {
+      'key' : '1b8e2701cf30ad40e2b9e956758fe2af',
+      'format' : 'iframe',
+      'height' : 90,
+      'width' : 728,
+      'params' : {}
+    };
+  </script>
+  <script src="https://www.highperformanceformat.com/1b8e2701cf30ad40e2b9e956758fe2af/invoke.js"></script>
+</div>
+
+</body>
+</html>
